@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Db } from '@/server/db'
-import { advance, finishReturn, payOrder, placeOrder, resetDemo } from '@/server/demo/seed'
+import { advance, approveDeposit, finishReturn, payOrder, placeOrder, resetDemo } from '@/server/demo/seed'
 import { B, LINK, M, MENU, P } from '@/server/demo/fixtures'
 import { runTick, runWorker } from '@/server/services/jobs'
 import { createOrder, createQuote, transitionOrder } from '@/server/services/orders'
 import { closeStatements, recordCommissionPaid } from '@/server/services/finance'
 import { createProposal, decideProposal } from '@/server/services/proposals'
+import { ticketAction } from '@/server/services/admin'
 import { returnAction } from '@/server/services/returns'
 import { ingestPaymentWebhook } from '@/server/services/payments'
 import { checkoutFixture, paymentProvider, signFixture } from '@/server/adapters/payments'
@@ -154,6 +155,14 @@ describe('T05 refunds, shares and statement', () => {
     expect((await db.tx(tx => tx.q('select amount_satang from commissions where order_id = $1 order by kind', [o.orderId]))).map(r => r.amount_satang)).toEqual([3200, 800])
     const before = await accounts(o.orderId)
     await finishReturn(db, o.orderId)
+    // The store passing the stove moves nothing: the deposit waits for the founder.
+    expect(await accounts(o.orderId)).toEqual(before)
+    expect(await one('select status, deposit_satang from refunds where order_id = $1 and deposit_satang > 0', [o.orderId])).toEqual({ status: 'requested', deposit_satang: 30000 })
+    const ticket = await one(`select id, version, status from tickets where kind = 'deposit_return' and order_id = $1`, [o.orderId])
+    expect(ticket.status).toBe('open')
+    await expect(ticketAction(db, await actorOf(db, P.founder), ticket.id, { action: 'resolve', version: ticket.version, reason: 'ปิดโดยไม่คืน' })).rejects.toMatchObject({ code: 'CONFLICT' })
+    await approveDeposit(db, o.orderId)
+    expect((await one('select status from tickets where id = $1', [ticket.id])).status).toBe('resolved')
     const after = await accounts(o.orderId)
     expect({ ...after, processor_clearing: 0, deposit_liability: 0 }).toEqual({ ...before, processor_clearing: 0, deposit_liability: 0 })
     expect(after.deposit_liability).toBe(0)

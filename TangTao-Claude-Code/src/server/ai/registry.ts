@@ -55,7 +55,7 @@ export const TOOLS: Tool[] = [
   define({
     name: 'get_payment_exceptions', level: 'L1', description: 'เคสการเงินที่ยังเปิดอยู่ เช่น ยอดไม่ตรง เงินเข้าหลังหมดเวลา รอคืนเงิน', schema: z.object({ limit: z.number().int().min(1).max(20).default(10) }).strict(),
     run: async ({ tx }, a) => {
-      const rows = await tx.q(`select t.kind, t.severity, t.title, t.opened_at, t.detail->>'difference' as difference, o.code from tickets t left join orders o on o.id = t.order_id where t.status <> 'resolved' and t.kind in ('reconciliation','payment_mismatch','late_payment','refund_required','refund_failed','unmatched_payment','external_refund','stove_dispute') order by t.severity, t.opened_at limit $1`, [a.limit])
+      const rows = await tx.q(`select t.kind, t.severity, t.title, t.opened_at, t.detail->>'difference' as difference, o.code from tickets t left join orders o on o.id = t.order_id where t.status <> 'resolved' and t.kind in ('reconciliation','payment_mismatch','late_payment','refund_required','refund_failed','unmatched_payment','external_refund','stove_dispute','deposit_return') order by t.severity, t.opened_at limit $1`, [a.limit])
       return { data: { cases: rows.map(r => ({ kind: r.kind, title: untrusted(r.title), order: r.code, differenceSatang: r.difference ? Number(r.difference) : null })) }, evidence: rows.map(r => r.code ? `order:${r.code}` : `case:${r.kind}`) }
     },
     render: d => d.cases.length ? `รายการเงินที่ต้องตรวจ ${d.cases.length} เคส\n` + d.cases.map((c: Row) => `• ${c.title}${c.differenceSatang ? ` ส่วนต่าง ${formatBaht(c.differenceSatang)}` : ''}`).join('\n') : 'ไม่มีรายการเงินผิดปกติค้างอยู่',

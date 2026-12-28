@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { AppError } from '@/domain/errors'
 import { DAY } from '@/domain/time'
-import { type Actor, audit, enqueueJob, managesBranch, openTicket, requireBranch } from '../core'
+import { type Actor, audit, managesBranch, openTicket, requireBranch } from '../core'
 import { clock, type Tx } from '../db'
 import { lockOrder, orderEvent, requestRefund } from './orders'
 
@@ -46,10 +46,12 @@ export async function returnAction(tx: Tx, actor: Actor, orderId: string, body: 
       await tx.q(`update returns set status = 'approved', condition = 'ok', inspected_at = $2, notes = $3 where id = $1`, [r.id, now, body.notes])
       await move('cleaning')
       await tx.q('update orders set closed_at = coalesce(closed_at, $2) where id = $1', [orderId, now])
-      // The store's signed-off inspection is the approval; the amount is always the exact deposit that was paid.
-      if (o.deposit_satang > 0) {
-        const refundId = await requestRefund(tx, { orderId, food: 0, delivery: 0, deposit: o.deposit_satang, reason: 'คืนมัดจำหลังตรวจเตา', key: `deposit:${orderId}`, requestedBy: actor.id, at: now })
-        await enqueueJob(tx, { kind: 'process_refund', payload: { refundId }, dedupeKey: `process-refund:${refundId}`, runAt: now, at: now })
+      // The store only asks. The money moves when the founder approves the request in the Dashboard.
+      const p = await tx.one('select refunded_deposit_satang, forfeited_deposit_satang from payments where order_id = $1', [orderId])
+      const left = o.deposit_satang - p.refunded_deposit_satang - p.forfeited_deposit_satang
+      if (left > 0) {
+        const refundId = await requestRefund(tx, { orderId, food: 0, delivery: 0, deposit: left, reason: 'คืนมัดจำหลังตรวจเตา', key: `deposit:${orderId}`, requestedBy: actor.id, at: now })
+        await openTicket(tx, { kind: 'deposit_return', severity: 2, title: `${o.code} ตรวจเตาผ่านแล้ว รออนุมัติคืนมัดจำ`, dedupeKey: `deposit-return:${orderId}`, orderId, branchId: o.branch_id, merchantId: o.merchant_id, detail: { refundId, notes: body.notes }, at: now })
       }
       await tx.q(`update tickets set status = 'resolved', resolved_at = $2, resolution = 'ร้านตรวจรับเตาแล้ว', version = version + 1 where dedupe_key = $1 and status <> 'resolved'`, [`overdue-return:${orderId}`, now])
     } else {

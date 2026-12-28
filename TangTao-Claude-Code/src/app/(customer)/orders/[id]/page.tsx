@@ -35,7 +35,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
       {ret && <Card className="space-y-2"><h2 className="text-[1.1875rem] font-semibold">การคืนเตา</h2>
         {ret.status === 'out' && <><p>คืนภายใน <b>{dateTimeTh(ret.scheduled_at ?? ret.due_at)}</b>{ret.scheduled_at ? ' (นัดแล้ว)' : ''}</p>{new Date(ret.scheduled_at ?? ret.due_at) < at && <Notice tone="bad">เลยเวลาคืนแล้ว โทรหาร้านเพื่อนัดคืน</Notice>}<ScheduleReturn orderId={o.id} due={new Date(ret.due_at).toISOString()} /></>}
         {ret.status === 'inspecting' && <p>ร้านรับเตาแล้ว กำลังตรวจสภาพ</p>}
-        {ret.status === 'approved' && <p>ตรวจผ่านแล้ว มัดจำ <Money satang={o.deposit_satang} /> {p.refunded_deposit_satang ? 'คืนให้แล้ว' : 'กำลังคืน'}</p>}
+        {ret.status === 'approved' && <p>ตรวจผ่านแล้ว มัดจำ <Money satang={o.deposit_satang} /> {p.refunded_deposit_satang ? 'คืนให้แล้ว' : b.refunds.some(r => r.status === 'processing') ? 'กำลังคืน' : 'รอผู้ดูแลอนุมัติคืน'}</p>}
         {ret.status === 'disputed' && <Notice tone="warn" title="ร้านแจ้งว่าเตาชำรุด">มัดจำ <Money satang={o.deposit_satang} /> พักไว้จนกว่าผู้ดูแลจะตรวจ ร้านหักเงินเองไม่ได้<span className="block">ร้านระบุว่า: {ret.notes}</span></Notice>}
         {ret.status === 'resolved' && <p>ตัดสินแล้ว คืนมัดจำ <Money satang={p.refunded_deposit_satang} />{p.forfeited_deposit_satang > 0 && <> ให้ร้าน <Money satang={p.forfeited_deposit_satang} /></>}</p>}
         <EvidenceList items={b.evidence as { id: string }[]} />

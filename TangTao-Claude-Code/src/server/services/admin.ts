@@ -21,6 +21,7 @@ export async function ticketAction(db: Db, actor: Actor, id: string, body: z.inf
     if (body.action === 'resolve') {
       if (t.kind === 'reconciliation' && before?.difference) throw new AppError('CONFLICT', 'ยอดยังไม่ตรงกัน ปิดเคสไม่ได้')
       if (['refund_required', 'late_payment'].includes(t.kind) && await tx.maybe(`select 1 from refunds where order_id = $1 and status in ('requested','processing')`, [t.order_id])) throw new AppError('CONFLICT', 'ยังมีคำขอคืนเงินที่ไม่ได้ดำเนินการ')
+      if (t.kind === 'deposit_return' && await tx.maybe(`select 1 from payments p join orders o on o.id = p.order_id where o.id = $1 and p.refunded_deposit_satang + p.forfeited_deposit_satang < o.deposit_satang`, [t.order_id])) throw new AppError('CONFLICT', 'ยังไม่ได้คืนมัดจำ อนุมัติคำขอคืนเงินก่อนปิดเคส')
       if (t.kind === 'stove_dispute' && await tx.maybe(`select 1 from returns where order_id = $1 and status = 'disputed'`, [t.order_id])) throw new AppError('CONFLICT', 'ต้องตัดสินมัดจำก่อนปิดข้อพิพาท')
       status = 'resolved'
     }

@@ -23,9 +23,10 @@ Typing “อนุมัติ” in the chat or LINE does nothing except expla
 
 These follow fixed rules and are written to the audit log:
 
-- **Returning a deposit after the store passes the stove with photo evidence.** Exact deposit, once. Please confirm you are happy with this rule before a pilot; the alternative is approving every return by hand.
 - Releasing a hold after 10 minutes; reminders at 3 and 5 minutes; a case at 10.
 - Reversing commissions in proportion to a refund.
+
+**Every deposit return needs the founder's approval** (founder's decision, 28 December 2026). When a store passes a stove with photo evidence, the system opens a “รออนุมัติคืนมัดจำ” case with the photos and the exact amount. Nothing is returned until it is approved with the PIN, and the case cannot be closed without returning the deposit.
 
 A damaged stove never results in an automatic deduction. The deposit stays held until the founder decides the split.
 

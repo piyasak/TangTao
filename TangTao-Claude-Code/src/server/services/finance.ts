@@ -90,7 +90,7 @@ export async function matureCommissions(tx: Tx, now: Date) {
   await tx.q(`update commissions c set status = 'payable', updated_at = $1 where status = 'eligible' and payable_at <= $1
     and not exists (select 1 from returns r where r.order_id = c.order_id and r.status = 'disputed')
     and not exists (select 1 from tickets t where t.order_id = c.order_id and t.status <> 'resolved' and (t.kind like 'customer_%' or t.kind in ('refund_required','reconciliation','stove_dispute')))
-    and not exists (select 1 from refunds f where f.order_id = c.order_id and f.status in ('requested','processing'))`, [now])
+    and not exists (select 1 from refunds f where f.order_id = c.order_id and f.food_satang > 0 and f.status in ('requested','processing'))`, [now])
 }
 export const commissionPaidInput = z.object({ beneficiaryId: z.uuid(), expectedSatang: z.number().int(), externalRef: z.string().trim().min(4).max(80), reason: z.string().trim().min(3).max(300) }).strict()
 export async function recordCommissionPaid(tx: Tx, actor: Actor, body: z.infer<typeof commissionPaidInput>) {

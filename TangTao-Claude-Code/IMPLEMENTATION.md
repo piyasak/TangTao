@@ -56,13 +56,16 @@ Reading the LINE, Stripe and xAI pages on 28 December 2026 led to these fixes:
 - Jobs replayed after 24 hours cannot refund twice or send the same LINE message twice.
 - Reasoning tokens count toward the AI budget, and the xAI address is now `api.grok.com`.
 
+## Decided by the founder
+
+- Every deposit return waits for the founder's approval, even when the store passes the stove (28 December 2026).
+
 ## Decisions to confirm
 
-1. A deposit is returned automatically once the store passes the stove with photo evidence. Damage always goes to the founder.
-2. The stop switch halts AI and automatic messages, not payments, holds or actions a person already approved.
-3. Statements are by the date money was recorded, and exclude the payment processing fee.
-4. A daily statement is created only when there is an amount to approve. A mismatch found later puts the store's open statements on hold.
-5. “Founder minutes” counts 5-minute periods containing founder activity. It is an estimate.
+1. The stop switch halts AI and automatic messages, not payments, holds or actions a person already approved.
+2. Statements are by the date money was recorded, and exclude the payment processing fee.
+3. A daily statement is created only when there is an amount to approve. A mismatch found later puts the store's open statements on hold.
+4. “Founder minutes” counts 5-minute periods containing founder activity. It is an estimate.
 
 ## Gaps
 

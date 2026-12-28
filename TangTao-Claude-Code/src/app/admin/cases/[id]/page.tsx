@@ -30,7 +30,9 @@ export default async function Case({ params }: { params: Promise<{ id: string }>
   const diff = p?.paid_at ? p.amount_satang - refunded - clearing : 0
   const depositMissing = !!order && diff > 0 && diff === order.o.deposit_satang && !d.ledger.some(l => l.account === 'deposit_liability')
   const open = t.status !== 'resolved'
-  const wanted = order?.refunds.find(r => ['requested', 'failed'].includes(r.status))
+  // A deposit waiting for approval has its own case, so it does not get in the way of a food refund on another one.
+  const waiting = order?.refunds.filter(r => ['requested', 'failed'].includes(r.status)) ?? []
+  const wanted = waiting.find(r => r.id === t.detail?.refundId) ?? (t.kind === 'deposit_return' ? undefined : waiting.find(r => t.kind === 'refund_required' || r.food_satang + r.delivery_satang > 0))
   const url = `/api/admin/tickets/${t.id}`
   return (
     <>

@@ -8,6 +8,7 @@ import { reconcile } from '../services/finance'
 import { runTick, runWorker } from '../services/jobs'
 import { createOrder, createQuote, orderEvent, transitionOrder } from '../services/orders'
 import { ingestPaymentWebhook } from '../services/payments'
+import { createProposal, decideProposal } from '../services/proposals'
 import { returnAction } from '../services/returns'
 import { B, DEMO_START, LINE_FOUNDER, LINK, M, MENU, P } from './fixtures'
 
@@ -101,6 +102,17 @@ export async function finishReturn(db: Db, orderId: string, merchant: string = P
   await db.tx(tx => returnAction(tx, actor, orderId, { action: 'clean' }))
   await runWorker(db)
 }
+/** The founder's half of a return: the same proposal and approval the Dashboard uses. */
+export async function approveDeposit(db: Db, orderId: string) {
+  await db.tx(async tx => {
+    const founder = { ...(await loadActor(tx, P.founder)), stepUpUntil: new Date(Date.now() + 60_000) }
+    const t = await tx.one(`select t.id, r.id as refund_id, r.deposit_satang from tickets t join refunds r on r.id::text = t.detail->>'refundId' where t.kind = 'deposit_return' and t.order_id = $1`, [orderId])
+    const { proposalId } = await createProposal(tx, founder, { action: 'refund', reason: 'ตรวจรูปเตาแล้ว', ticketId: t.id, payload: { orderId, refundId: t.refund_id, foodSatang: 0, deliverySatang: 0, depositSatang: t.deposit_satang } }, 'founder')
+    const p = await tx.one('select version, payload_hash from proposals where id = $1', [proposalId])
+    await decideProposal(tx, founder, proposalId, { decision: 'approve', version: p.version, payloadHash: p.payload_hash, reason: 'รูปครบ สภาพดี' })
+  })
+  await runWorker(db)
+}
 
 /** History is produced by the real services with the clock moved back, so ledger and states always agree. */
 export async function seedDemo(db: Db) {
@@ -120,7 +132,7 @@ export async function seedDemo(db: Db) {
     await advance(db, orderId, ['accept', 'prepare'], merchant)
     await setClock(db, bangkokAt(date, '17:50'))
     await advance(db, orderId, ['ready', 'deliver'], merchant)
-    if (returned) { await setClock(db, bangkokAt(shiftDate(date, 1), '10:05')); await finishReturn(db, orderId, merchant) }
+    if (returned) { await setClock(db, bangkokAt(shiftDate(date, 1), '10:05')); await finishReturn(db, orderId, merchant); await approveDeposit(db, orderId) }
     return orderId
   }
   await complete(9, { visitor, people: 6 }, P.somchai, true)                       // affiliate share now payable
