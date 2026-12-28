@@ -1,0 +1,79 @@
+# Implementation and evidence
+
+Last checked: 28 December 2026, Node 22.24, Postgres 16, Chromium. **All provider results below are simulated. This is not evidence of production readiness.**
+
+## Status
+
+| Phase (CLAUDE_PROMPT.md) | State |
+|---|---|
+| 1 Local demo, fixtures, clock, reset | Done |
+| 2 Schema, row security, transactions, domain rules | Done; not yet run on a Supabase project |
+| 3 Screens C01–F02 | Done |
+| 4 LINE, Stripe test, xAI adapters | Written and tested with local fixtures and stubs; **never called a real provider** |
+| 5 Founder bot, L1–L4, approvals | Done with the simulated model |
+| 6 Jobs, outbox, dead letters, replay, schedule | Done; n8n sample not imported into a real n8n |
+| 7 Tests, build, screenshots | Done |
+
+## Commands run
+
+| Command | Result |
+|---|---|
+| `npm run lint` | Pass |
+| `npm run typecheck` | Pass |
+| `npm test` (PGlite) | 67 of 67 pass |
+| `npm run test:pg` (Postgres 16) | 67 of 67 pass |
+| `npm run build` | Pass |
+| `playwright test` | 49 of 49 pass |
+| `npm run demo:reset`, `npm run demo:line` | Pass, by hand; all commands in `docs/line-commands.md` tried |
+| Pilot mode on Postgres with no provider keys | `/demo` and demo login 404, webhooks 503, tick 401 without the right secret |
+| `npm audit --omit=dev` | 0 vulnerabilities |
+| Real LINE, Stripe, xAI, Supabase | **Blocked**: no credentials; not attempted |
+
+## Acceptance
+
+| Test | Automated evidence |
+|---|---|
+| T01 ฿1,026 and ฿181.50 | `domain`, `orders`, browser |
+| T02 ฿1,245 and ฿945 | `domain`, `orders`, browser |
+| T03 Last stove | 2 and 20 simultaneous buyers in the database; two browsers |
+| T04 Webhooks repeated, reordered, late | `orders` |
+| T05 Partial refund, deposit once, statement | `domain`, `orders`; slow, failed, retried and replayed refunds in `orders` and `providers` |
+| T06 Isolation | Row security on every table (`security`), services, HTTP |
+| T07 Injection, expiry, changed balance, replay | `security`; browser approval with PIN |
+| T08 AI off or out of budget | `security`, browser |
+| T09 Four widths, five roles | Browser: no sideways scroll, 48px targets, axe WCAG 2 A/AA, keyboard, loading, empty, error, offline |
+| T10 Delivery to closed return after refresh | `orders`, browser |
+
+Tests: `tests/*.test.ts`, `e2e/*.spec.ts`. Screenshots: `docs/screenshots`.
+
+## Checked against official docs
+
+Reading the LINE, Stripe and xAI pages on 28 December 2026 led to these fixes:
+
+- Retrying a failed refund is a new Stripe request; before, Stripe would have repeated the old failure.
+- Our fee goes back only after the customer's refund is confirmed.
+- A cancelled refund counts as failed, and a failure reported after success opens a case.
+- Jobs replayed after 24 hours cannot refund twice or send the same LINE message twice.
+- Reasoning tokens count toward the AI budget, and the xAI address is now `api.grok.com`.
+
+## Decided by the founder
+
+- Every deposit return waits for the founder's approval, even when the store passes the stove (28 December 2026).
+
+## Decisions to confirm
+
+1. The stop switch halts AI and automatic messages, not payments, holds or actions a person already approved.
+2. Statements are by the date money was recorded, and exclude the payment processing fee.
+3. A daily statement is created only when there is an amount to approve. A mismatch found later puts the store's open statements on hold.
+4. “Founder minutes” counts 5-minute periods containing founder activity. It is an estimate.
+
+## Gaps
+
+- No real provider has been called. Thai Connect, PromptPay refunds and deposits inside a direct charge still need a sandbox test ([constraints](docs/providers.md)).
+- The daily AI cap is an estimate for one call at a time: a single very long answer can pass it. Set a limit at xAI as well.
+- Creating stores, partners, their logins and payment accounts in pilot is done by SQL; there is no screen.
+- Actual processing fees are not imported.
+- Approving a campaign records it. Nothing is published or discounted; coupons are P1.
+- No CI, monitoring, rate limiting at the network edge, load test, backup drill, or automated personal-data deletion.
+- Tested in Chromium only, not inside the LINE app or Safari.
+- A missing order page shows “not found” but answers HTTP 200, because the page shell is sent first. No data is included.
