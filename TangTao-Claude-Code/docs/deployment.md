@@ -1,0 +1,51 @@
+# Deploy and roll back
+
+Nothing here has been run. Each step needs your decision. This version accepts test payments only; there is no live mode to switch on.
+
+## Before anything else
+
+- [ ] A named person to call in an emergency, and store and deposit terms agreed in writing
+- [ ] Thai personal-data duties (PDPA): notice, retention, deletion requests
+- [ ] Bookkeeping method, and who bears the processing fee
+- [ ] Stripe has confirmed Connect in Thailand for your case ([constraints](providers.md))
+- [ ] LINE channels approved: one MINI App, one private Ops account
+- [ ] A backup restored successfully at least once
+
+## Sandbox setup
+
+1. **Database.** Create a new, empty Supabase project. Apply `supabase/migrations` in order with the Supabase CLI. Do **not** apply `supabase/local/shim.sql` or any demo seed.
+   Confirm Row Level Security shows as on for every table, and that the `evidence` bucket is private.
+2. **Settings.** Fill in values from `.env.example` in your host's secret settings. `APP_MODE=pilot`. Leave each provider empty until you reach its step.
+3. **First data**, in the SQL editor. Create the operator users in Supabase Auth first, then link them:
+
+   ```sql
+   insert into areas (slug, name_th) values ('rangsit', 'รังสิต ปทุมธานี');
+   insert into rate_versions (effective_from, direct_bp, marketplace_bp, affiliate_bp, affiliate_share_bp, agency_share_bp)
+     values (now(), 300, 1000, 1500, 400, 100);
+   with p as (insert into profiles (display_name) values ('Founder') returning id),
+        i as (insert into auth_identities (provider, subject, profile_id) select 'supabase', '<auth user id>', id from p)
+   insert into memberships (profile_id, role) select id, 'founder' from p;
+   ```
+
+   A store needs rows in `merchants`, `branches`, `merchant_payment_accounts` and a `merchant` membership for its branch. Founder LINE is an `auth_identities` row with provider `line_founder`. There is no screen for these yet.
+4. **Deploy** to a staging address. Check that `/api/health` says `pilot` and that `/demo` is 404.
+5. **Stripe test.** Webhook for connected accounts → `/api/webhooks/stripe`, events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `payment_intent.payment_failed`, `refund.updated`. Pay, refund part, refund all, resend an event, pay after expiry.
+6. **LINE**, then **Grok**, one at a time, each with the stop switch tested.
+7. **Scheduler.** Exactly [one](scheduler.md). Watch “last tick” for a day.
+8. Repeat the cross-store access checks on staging with two real test accounts.
+
+## Release
+
+1. `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:e2e` all pass.
+2. Back up the database.
+3. Apply new migrations. Keep them additive: add first, remove one release later, so the previous version still runs.
+4. Deploy, check health, place one test order, reconcile.
+
+## Roll back
+
+1. **Stop the bleeding.** Stop switch for AI and messages. Set `PAYMENTS_PROVIDER` empty to stop new payments. Existing orders stay visible.
+   Webhooks are still recorded while `STRIPE_WEBHOOK_SECRET` is set, but approved refunds fail and go to the dead-letter list until you set it back.
+2. **Code.** Redeploy the previous build. Migrations stay in place.
+3. **Data.** Do not edit the ledger; it refuses. Correct with new entries through cases. Restore a backup only for corruption, and then resend provider events since the backup: duplicates are ignored.
+4. Run reconciliation. Do not approve statements until it is clean.
+5. Write down what happened and which jobs were replayed.

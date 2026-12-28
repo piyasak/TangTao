@@ -1,0 +1,18 @@
+{
+  "name": "TangTao daily summary (sample, delivery disabled)",
+  "active": false,
+  "settings": { "timezone": "Asia/Bangkok", "executionOrder": "v1" },
+  "nodes": [
+    { "id": "a1", "name": "Run by hand", "type": "n8n-nodes-base.manualTrigger", "typeVersion": 1, "position": [0, 0], "parameters": {} },
+    { "id": "a2", "name": "07:10 Bangkok", "type": "n8n-nodes-base.scheduleTrigger", "typeVersion": 1.2, "position": [0, 200], "disabled": true, "parameters": { "rule": { "interval": [{ "field": "cronExpression", "expression": "10 7 * * *" }] } } },
+    { "id": "a3", "name": "Read stored report", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [240, 100], "parameters": { "method": "GET", "url": "http://localhost:3000/api/reports/daily", "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth", "options": { "timeout": 10000 } } },
+    { "id": "a4", "name": "Format", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [480, 100], "parameters": { "jsCode": "const r = $input.first().json;\nconst p = r.payload;\nconst baht = n => (n / 100).toLocaleString('th-TH', { minimumFractionDigits: 2 });\nreturn [{ json: { text: `[${r.mode}] สรุป ${r.date}\\nยอดอาหารส่งมอบสุทธิ ${baht(p.gmvSatang)} บาท\\nออเดอร์ ${p.orders} · เคสค้าง ${p.openCases}\\nข้อมูล ณ ${r.source_at}` } }];" } },
+    { "id": "a5", "name": "Deliver (disabled on purpose)", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [720, 100], "disabled": true, "parameters": { "method": "POST", "url": "https://example.invalid/never-send", "sendBody": true, "specifyBody": "json", "jsonBody": "={{ JSON.stringify({ text: $json.text }) }}", "options": {} } }
+  ],
+  "connections": {
+    "Run by hand": { "main": [[{ "node": "Read stored report", "type": "main", "index": 0 }]] },
+    "07:10 Bangkok": { "main": [[{ "node": "Read stored report", "type": "main", "index": 0 }]] },
+    "Read stored report": { "main": [[{ "node": "Format", "type": "main", "index": 0 }]] },
+    "Format": { "main": [[{ "node": "Deliver (disabled on purpose)", "type": "main", "index": 0 }]] }
+  }
+}

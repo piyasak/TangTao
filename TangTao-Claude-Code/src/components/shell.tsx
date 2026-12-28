@@ -24,7 +24,7 @@ export function DemoBar({ now, name }: { now: string; name: string | null }) {
         <span><b>โหมดทดลอง</b> · ข้อมูลสมมติ ไม่มีเงินจริง · {now}</span>
         <details className="relative">
           <summary className="flex min-h-12 items-center underline underline-offset-4">{name ? `ใช้งานเป็น ${name}` : 'เครื่องมือทดลอง'}</summary>
-          <div className="absolute right-0 z-30 mt-1 grid w-64 gap-2 rounded-xl border border-line bg-white p-3 shadow-lg">
+          <div className="absolute left-0 z-30 sm:left-auto sm:right-0 mt-1 grid w-64 gap-2 rounded-xl border border-line bg-white p-3 shadow-lg">
             <Link prefetch={false} className={buttonStyle({ tone: 'herb' })} href="/demo">เปลี่ยนบทบาท</Link>
             <Button disabled={busy} onClick={() => advance(1)}>เลื่อนเวลา 1 นาที</Button>
             <Button disabled={busy} onClick={() => advance(11)}>เลื่อนเวลา 11 นาที</Button>
