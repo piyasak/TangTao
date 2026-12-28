@@ -1,0 +1,59 @@
+# Started by hand only, from main, for the staging (sandbox) site. There is deliberately no production workflow.
+name: Deploy to staging
+on:
+  workflow_dispatch:
+    inputs:
+      backup_done:
+        description: I have a fresh backup of the staging database
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+defaults:
+  run:
+    working-directory: TangTao-Claude-Code
+jobs:
+  ready:
+    name: Check settings
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults: { run: { working-directory: . } }
+    steps:
+      - env:
+          REF: ${{ github.ref }}
+          BACKUP: ${{ inputs.backup_done }}
+          ORIGIN: ${{ vars.STAGING_ORIGIN }}
+          DB: ${{ secrets.STAGING_DATABASE_URL }}
+          HOOK: ${{ secrets.STAGING_DEPLOY_HOOK_URL }}
+        run: |
+          fail=0
+          need() { if [ -z "$2" ]; then echo "::error::$1"; fail=1; fi; }
+          if [ "$REF" != refs/heads/main ]; then echo "::error::Run this from the main branch"; fail=1; fi
+          if [ "$BACKUP" != true ]; then echo "::error::Back up the staging database first, then tick the box"; fail=1; fi
+          need "Add the repository variable STAGING_ORIGIN" "$ORIGIN"
+          need "Add the repository secret STAGING_DATABASE_URL" "$DB"
+          need "Add the repository secret STAGING_DEPLOY_HOOK_URL" "$HOOK"
+          exit $fail
+  test:
+    name: Tests
+    needs: ready
+    uses: ./.github/workflows/ci.yml
+  deploy:
+    name: Migrate and deploy
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - name: Apply new migrations
+        run: npx --yes supabase@3.8.0 db push --yes --remote="$DATABASE_URL"
+        env: { DATABASE_URL: '${{ secrets.STAGING_DATABASE_URL }}', DO_NOT_TRACK: '1' }
+      - name: Deploy and wait for this version
+        run: node scripts/release-staging.mjs
+        env: { DEPLOY_HOOK_URL: '${{ secrets.STAGING_DEPLOY_HOOK_URL }}', STAGING_ORIGIN: '${{ vars.STAGING_ORIGIN }}', RELEASE_COMMIT: '${{ github.sha }}' }

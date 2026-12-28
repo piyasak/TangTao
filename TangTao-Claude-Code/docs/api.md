@@ -58,7 +58,7 @@ All JSON. Money is integer satang. Unknown fields are rejected. Browser calls ne
 | POST `/api/webhooks/line` | `X-Line-Signature` over the raw body |
 | GET or POST `/api/jobs/tick` | `Authorization: Bearer CRON_SECRET` |
 | GET `/api/reports/daily` | `Authorization: Bearer CRON_SECRET`. Latest stored morning report, no personal data |
-| GET `/api/health` | None. `{ok, mode}` |
+| GET `/api/health` | None. `{ok, mode, commit}` |
 
 ## Sign-in
 
