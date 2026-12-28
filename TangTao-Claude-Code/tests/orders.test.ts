@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Db } from '@/server/db'
 import { advance, finishReturn, payOrder, placeOrder, resetDemo } from '@/server/demo/seed'
 import { B, LINK, M, MENU, P } from '@/server/demo/fixtures'
@@ -8,7 +8,7 @@ import { closeStatements, recordCommissionPaid } from '@/server/services/finance
 import { createProposal, decideProposal } from '@/server/services/proposals'
 import { returnAction } from '@/server/services/returns'
 import { ingestPaymentWebhook } from '@/server/services/payments'
-import { checkoutFixture, signFixture } from '@/server/adapters/payments'
+import { checkoutFixture, paymentProvider, signFixture } from '@/server/adapters/payments'
 import { searchCatalog } from '@/server/services/catalog'
 import { merchantConfig } from '@/server/services/partners'
 import { actorOf, at, steppedUp, testDb } from './helpers'
@@ -186,6 +186,37 @@ describe('T05 refunds, shares and statement', () => {
     await refund(o.id, { food: 101400 - 50000 })
     const adj = await one(`select amount_satang, status from commissions where order_id = $1 and is_adjustment and kind = 'affiliate'`, [o.id])
     expect(adj).toEqual({ amount_satang: 2000 - 4056, status: 'payable' })
+  })
+  it('waits for the provider, retries a failed refund as a new request, and never pays twice', async () => {
+    const o = await placeOrder(db, { stove: false }); await payOrder(db, o.orderId)
+    const provider = vi.spyOn(paymentProvider(), 'refund').mockImplementation(async r => ({ ref: `re_${r.attempt}`, status: 'pending' }))
+    const fee = vi.spyOn(paymentProvider(), 'refundFee')
+    try {
+      await refund(o.orderId, { food: 10000 })
+      const r = () => one('select id, status, total_satang from refunds where order_id = $1', [o.orderId])
+      const { id } = await r()
+      expect((await r()).status).toBe('processing')
+      let n = 0
+      const tell = async (ref: string, status: string) => {
+        const s = signFixture({ id: `evt_refund_${id}_${n++}`, object: 'event', type: 'refund.updated', livemode: false, created: 0, data: { object: { id: ref, object: 'refund', amount: 10000, currency: 'thb', status, metadata: { refund_id: id } } } })
+        await ingestPaymentWebhook(db, s.body, s.signature); await runWorker(db)
+      }
+      await tell('re_1', 'requires_action'); expect((await r()).status).toBe('processing')
+      await tell('re_1', 'canceled'); expect((await r()).status).toBe('failed')
+      expect(await count(`journal_entries where kind = 'refund' and order_id = $1`, [o.orderId])).toBe(0); expect(fee).not.toHaveBeenCalled()
+
+      const f = await steppedUp(db, P.founder)
+      const prop = await db.tx(tx => createProposal(tx, f, { action: 'refund', reason: 'ลองคืนอีกครั้ง', payload: { orderId: o.orderId, refundId: id, foodSatang: 10000, deliverySatang: 0, depositSatang: 0 } }, 'founder'))
+      const row = await one('select * from proposals where id = $1', [prop.proposalId])
+      await db.tx(tx => decideProposal(tx, f, prop.proposalId, { decision: 'approve', version: row.version, payloadHash: row.payload_hash, reason: 'บัญชีถูกต้องแล้ว' })); await runWorker(db)
+      expect(provider.mock.calls.map(c => c[0].attempt)).toEqual([1, 2])
+      await tell('re_1', 'failed'); expect((await r()).status).toBe('processing') // late news about the old attempt
+      await tell('re_2', 'succeeded'); await tell('re_2', 'succeeded')
+      expect((await r()).status).toBe('succeeded')
+      expect(await count(`journal_entries where kind = 'refund' and order_id = $1`, [o.orderId])).toBe(1)
+      expect(fee).toHaveBeenCalledTimes(1); expect(fee.mock.calls[0]![0]).toMatchObject({ amountSatang: 1000 })
+      await tell('re_2', 'failed'); expect(await count(`tickets where dedupe_key = 'refund-reversed:re_2' and severity = 1`)).toBe(1)
+    } finally { vi.restoreAllMocks() }
   })
   it('a rejected paid order opens a full refund request and reverses shares', async () => {
     await resetDemo(db)

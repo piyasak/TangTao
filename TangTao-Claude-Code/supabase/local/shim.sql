@@ -1,9 +1,13 @@
 -- LOCAL ONLY. Recreates the small part of Supabase that the migrations rely on
 -- (roles, auth.uid(), storage tables). Never run this on a Supabase project.
-do $$ begin
-  if not exists (select from pg_roles where rolname='anon') then create role anon nologin; end if;
-  if not exists (select from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
-  if not exists (select from pg_roles where rolname='service_role') then create role service_role nologin bypassrls; end if;
+-- Roles belong to the whole server, so parallel test databases can race to create them.
+do $$
+declare r text;
+begin
+  foreach r in array array['anon nologin','authenticated nologin','service_role nologin bypassrls'] loop
+    begin execute 'create role ' || r;
+    exception when duplicate_object or unique_violation then null; end;
+  end loop;
 end $$;
 create schema if not exists extensions;
 create schema if not exists auth;

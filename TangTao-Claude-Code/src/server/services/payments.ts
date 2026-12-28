@@ -111,7 +111,7 @@ async function confirmPaid(tx: Tx, o: Row, p: Row, now: Date) {
   await enqueueMessage(tx, { channel: 'in_app', branchId: o.branch_id, template: 'new_order', body: `ออเดอร์ใหม่ ${o.code} รอบ ${dateTimeTh(o.slot_at)}`, dedupeKey: `new-order:${o.id}`, at: now })
 }
 
-export interface RefundRow extends Row { id: string; order_id: string; status: string; food_satang: number; delivery_satang: number; deposit_satang: number; total_satang: number }
+export interface RefundRow extends Row { id: string; order_id: string; status: string; food_satang: number; delivery_satang: number; deposit_satang: number; total_satang: number; failed_refs: string[] }
 
 export async function assertRefundable(tx: Tx, orderId: string, r: { food: number; delivery: number; deposit: number }, exceptRefundId?: string) {
   const p = await tx.one('select * from payments where order_id = $1 for update', [orderId])
@@ -134,16 +134,14 @@ export async function processRefund(db: Db, refundId: string): Promise<string> {
     const { payment, order } = await assertRefundable(tx, r.order_id, { food: r.food_satang, delivery: r.delivery_satang, deposit: r.deposit_satang }, r.id)
     await tx.q(`update refunds set status = 'processing' where id = $1`, [r.id])
     const a = await tx.one('select external_account_id from merchant_payment_accounts where merchant_id = $1', [order.merchant_id])
-    const before = order.food_satang - payment.refunded_food_satang
-    const feeBack = splitFood(before, ratesOf(order)).fee - splitFood(before - r.food_satang, ratesOf(order)).fee
-    return { r, payment, account: a.external_account_id as string, feeBack }
+    return { r, payment, account: a.external_account_id as string }
   })
   if ('done' in c) return c.done!
-  const out = await paymentProvider().refund({ refundId, providerRef: c.payment.provider_charge_ref, accountId: c.account, amountSatang: c.r.total_satang, applicationFeeRefundSatang: c.feeBack })
+  const out = await paymentProvider().refund({ refundId, providerRef: c.payment.provider_charge_ref, accountId: c.account, amountSatang: c.r.total_satang, attempt: c.r.failed_refs.length + 1 })
   return db.tx(async tx => {
     const now = await clock(tx)
     if (out.status === 'succeeded') return finalizeRefund(tx, refundId, out.ref, now)
-    if (out.status === 'failed') return failRefund(tx, refundId, now)
+    if (out.status === 'failed') return failRefund(tx, refundId, out.ref, now)
     await tx.q('update refunds set provider_ref = $2 where id = $1', [refundId, out.ref])
     return 'pending'
   })
@@ -182,15 +180,23 @@ export async function finalizeRefund(tx: Tx, refundId: string, providerRef: stri
       }
     }
   }
+  const feeBack = splitFood(foodBefore, rates).fee - splitFood(foodBefore - r.food_satang, rates).fee
+  if (feeBack > 0) await enqueueJob(tx, { kind: 'refund_fee', payload: { refundId: r.id, amountSatang: feeBack }, dedupeKey: `refund-fee:${r.id}`, runAt: now, at: now })
   await orderEvent(tx, o.id, 'refund', null, 'succeeded', null, 'system', r.reason, now)
   await enqueueMessage(tx, { channel: 'in_app', recipientId: o.customer_id, template: 'refund_done', body: `คืนเงิน ${o.code} แล้ว`, dedupeKey: `refund-done:${r.id}`, at: now })
   await audit(tx, { actorId: null, actorType: 'system', action: 'refund.succeeded', targetType: 'order', targetId: o.id, reason: r.reason, before: { refunded: total - r.total_satang }, after: { refunded: total, refundId: r.id }, at: now })
   return 'succeeded'
 }
 
-async function failRefund(tx: Tx, refundId: string, now: Date) {
-  const r = await tx.one<RefundRow>(`update refunds set status = 'failed' where id = $1 and status <> 'succeeded' returning *`, [refundId])
-  await openTicket(tx, { kind: 'refund_failed', severity: 1, title: 'ผู้ให้บริการคืนเงินไม่สำเร็จ', dedupeKey: `refund-failed:${r.id}`, orderId: r.order_id, detail: { refundId }, at: now })
+export async function processFeeRefund(db: Db, p: { refundId: string; amountSatang: number }) {
+  const x = await db.tx(tx => tx.one(`select p.provider_charge_ref, a.external_account_id from refunds r join payments p on p.id = r.payment_id join orders o on o.id = r.order_id join merchant_payment_accounts a on a.merchant_id = o.merchant_id where r.id = $1`, [p.refundId]))
+  await paymentProvider().refundFee({ refundId: p.refundId, providerRef: x.provider_charge_ref, accountId: x.external_account_id, amountSatang: p.amountSatang })
+}
+
+async function failRefund(tx: Tx, refundId: string, providerRef: string, now: Date) {
+  const r = await tx.maybe<RefundRow>(`update refunds set status = 'failed', provider_ref = null, failed_refs = array_append(failed_refs, $2) where id = $1 and status = 'processing' and not ($2 = any(failed_refs)) returning *`, [refundId, providerRef])
+  if (!r) return 'ignored'
+  await openTicket(tx, { kind: 'refund_failed', severity: 1, title: 'ผู้ให้บริการคืนเงินไม่สำเร็จ', dedupeKey: `refund-failed:${r.id}:${r.failed_refs.length}`, orderId: r.order_id, detail: { refundId }, at: now })
   return 'failed'
 }
 
@@ -204,8 +210,15 @@ async function applyRefundEvent(tx: Tx, e: PaymentEvent, now: Date): Promise<str
     await openTicket(tx, { kind: 'payment_mismatch', severity: 1, title: 'ยอดคืนเงินไม่ตรงกับที่อนุมัติ', dedupeKey: `mismatch:${e.id}`, orderId: r.order_id, detail: { expected: r.total_satang, received: e.object.amount }, at: now })
     return 'mismatch'
   }
+  const failed = e.object.status === 'failed' || e.object.status === 'canceled'
+  // Old attempt speaking up again: a repeat of its failure is nothing new, but a success would mean money left twice.
+  if (r.failed_refs.includes(e.object.id) && failed) return 'ignored'
+  if ((failed && r.status === 'succeeded') || (e.object.status === 'succeeded' && r.failed_refs.includes(e.object.id))) {
+    await openTicket(tx, { kind: 'payment_mismatch', severity: 1, title: 'สถานะคืนเงินเปลี่ยนหลังบันทึกแล้ว ตรวจกับผู้ให้บริการ', dedupeKey: `refund-reversed:${e.object.id}`, orderId: r.order_id, detail: { refundId: r.id, providerRefund: e.object.id, amount: r.total_satang }, at: now })
+    return 'needs_review'
+  }
   if (e.object.status === 'succeeded') return finalizeRefund(tx, r.id, e.object.id, now)
-  if (e.object.status === 'failed' && r.status !== 'succeeded') return failRefund(tx, r.id, now)
+  if (failed) return failRefund(tx, r.id, e.object.id, now)
   return 'ignored'
 }
 

@@ -20,8 +20,8 @@ Last checked: 28 December 2026, Node 22.24, Postgres 16, Chromium. **All provide
 |---|---|
 | `npm run lint` | Pass |
 | `npm run typecheck` | Pass |
-| `npm test` (PGlite) | 61 of 61 pass |
-| `npm run test:pg` (Postgres 16) | 61 of 61 pass |
+| `npm test` (PGlite) | 66 of 66 pass |
+| `npm run test:pg` (Postgres 16) | 66 of 66 pass |
 | `npm run build` | Pass |
 | `playwright test` | 48 of 48 pass |
 | `npm run demo:reset`, `npm run demo:line` | Pass, by hand; all commands in `docs/line-commands.md` tried |
@@ -37,7 +37,7 @@ Last checked: 28 December 2026, Node 22.24, Postgres 16, Chromium. **All provide
 | T02 ฿1,245 and ฿945 | `domain`, `orders`, browser |
 | T03 Last stove | 2 and 20 simultaneous buyers in the database; two browsers |
 | T04 Webhooks repeated, reordered, late | `orders` |
-| T05 Partial refund, deposit once, statement | `domain`, `orders` |
+| T05 Partial refund, deposit once, statement | `domain`, `orders`; slow, failed, retried and replayed refunds in `orders` and `providers` |
 | T06 Isolation | Row security on every table (`security`), services, HTTP |
 | T07 Injection, expiry, changed balance, replay | `security`; browser approval with PIN |
 | T08 AI off or out of budget | `security`, browser |
@@ -45,6 +45,16 @@ Last checked: 28 December 2026, Node 22.24, Postgres 16, Chromium. **All provide
 | T10 Delivery to closed return after refresh | `orders`, browser |
 
 Tests: `tests/*.test.ts`, `e2e/*.spec.ts`. Screenshots: `docs/screenshots`.
+
+## Checked against official docs
+
+Reading the LINE, Stripe and xAI pages on 28 December 2026 led to these fixes:
+
+- Retrying a failed refund is a new Stripe request; before, Stripe would have repeated the old failure.
+- Our fee goes back only after the customer's refund is confirmed.
+- A cancelled refund counts as failed, and a failure reported after success opens a case.
+- Jobs replayed after 24 hours cannot refund twice or send the same LINE message twice.
+- Reasoning tokens count toward the AI budget, and the xAI address is now `api.grok.com`.
 
 ## Decisions to confirm
 
@@ -56,8 +66,8 @@ Tests: `tests/*.test.ts`, `e2e/*.spec.ts`. Screenshots: `docs/screenshots`.
 
 ## Gaps
 
-- No real provider has been called. Thai Connect, PromptPay refunds and deposits inside a direct charge are unproven ([constraints](docs/providers.md)).
-- LINE's token endpoint and xAI's raw response schema were not re-read in the official docs.
+- No real provider has been called. Thai Connect, PromptPay refunds and deposits inside a direct charge still need a sandbox test ([constraints](docs/providers.md)).
+- The daily AI cap is an estimate for one call at a time: a single very long answer can pass it. Set a limit at xAI as well.
 - Creating stores, partners, their logins and payment accounts in pilot is done by SQL; there is no screen.
 - Actual processing fees are not imported.
 - Approving a campaign records it. Nothing is published or discounted; coupons are P1.

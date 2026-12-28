@@ -5,7 +5,7 @@ import { bangkokDate } from '@/domain/time'
 import { config } from '../config'
 import { type Actor, requireRole } from '../core'
 import { clock, type Db, type Tx } from '../db'
-import { callGrok, type InputItem, MAX_OUTPUT_TOKENS, systemItem } from './grok'
+import { callGrok, type InputItem, RESERVED_OUTPUT_TOKENS, systemItem } from './grok'
 import { plan, REFUSE_TRANSFER, type Step } from './planner'
 import { callTool, type Level, type ToolRun } from './registry'
 
@@ -20,18 +20,18 @@ export async function aiSpend(tx: Tx, now: Date) {
 }
 const cost = (inTok: number, outTok: number) => { const c = config().grok; return Math.ceil(inTok * c.inputUsdPerMtok + outTok * c.outputUsdPerMtok) } // USD per million tokens = micro-USD per token
 
-/** Reserves the worst case before each model call, so parallel chats cannot overshoot the daily cap. */
+/** Reserves a generous estimate before each model call, then charges what was really used. A single unusually long answer can pass the cap; the next call is then refused. */
 async function reserve(db: Db, conversationId: string, inputChars: number, provider: string, model: string): Promise<string | null> {
   return db.tx(async tx => {
     await tx.q('select 1 from app_settings for update')
     const now = await clock(tx)
     const s = await aiSpend(tx, now)
-    const worst = cost(inputChars, MAX_OUTPUT_TOKENS)
+    const worst = cost(inputChars, RESERVED_OUTPUT_TOKENS)
     if (!s.enabled || s.spent + worst > s.budget) return null
-    return (await tx.one<{ id: string }>('insert into ai_usage (conversation_id, provider, model, input_tokens, output_tokens, cost_microusd, business_date, at) values ($1,$2,$3,$4,$5,$6,$7::date,$8) returning id', [conversationId, provider, model, inputChars, MAX_OUTPUT_TOKENS, worst, bangkokDate(now), now])).id
+    return (await tx.one<{ id: string }>('insert into ai_usage (conversation_id, provider, model, input_tokens, output_tokens, cost_microusd, business_date, at) values ($1,$2,$3,$4,$5,$6,$7::date,$8) returning id', [conversationId, provider, model, inputChars, RESERVED_OUTPUT_TOKENS, worst, bangkokDate(now), now])).id
   })
 }
-const settle = (db: Db, id: string, i: number, o: number) => db.tx(tx => tx.q('update ai_usage set input_tokens=$2, output_tokens=$3, cost_microusd=$4 where id=$1', [id, i, o, cost(i, o)]))
+const settle = (db: Db, id: string, i: number, o: number, reported = 0) => db.tx(tx => tx.q('update ai_usage set input_tokens=$2, output_tokens=$3, cost_microusd=$4 where id=$1', [id, i, o, Math.max(cost(i, o), reported)]))
 
 export async function opsChat(db: Db, founder: Actor, input: z.infer<typeof chatInput>, source: 'web' | 'line'): Promise<ChatReply> {
   requireRole(founder, 'founder')
@@ -73,8 +73,8 @@ export async function opsChat(db: Db, founder: Actor, input: z.infer<typeof chat
         const id = await reserve(db, conversationId, JSON.stringify(items).length + 8000, 'xai', c.model!)
         if (!id) { fallbackReason = 'ครบงบ AI วันนี้'; break }
         const turn = await callGrok(items) // on failure the full reservation stays charged, which is the safe direction
-        await settle(db, id, turn.inputTokens, turn.outputTokens)
-        spent += cost(turn.inputTokens, turn.outputTokens)
+        await settle(db, id, turn.inputTokens, turn.outputTokens, turn.reportedMicroUsd)
+        spent += Math.max(cost(turn.inputTokens, turn.outputTokens), turn.reportedMicroUsd)
         if ('text' in turn.step) { summary = turn.step.text; break }
         if (round >= MAX_ROUNDS) { summary = runs.map(r => r.text).join('\n\n'); break }
         const calls = turn.step.calls

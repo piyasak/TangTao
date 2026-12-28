@@ -5,7 +5,7 @@ import { dateTimeTh } from '@/domain/time'
 import { pageActor, readAs } from '@/server/page'
 import { SCHEDULE } from '@/server/services/jobs'
 export const metadata = { title: 'งานอัตโนมัติ' }
-const NAME: Record<string, string> = { payment_event: 'ผลการชำระเงิน', process_refund: 'คืนเงิน', execute_proposal: 'ทำตามข้อเสนอที่อนุมัติ', expire_checkout: 'ปิดหน้าชำระที่หมดเวลา', daily_reconcile: 'กระทบยอด', morning_report: 'สรุปเช้า', close_day: 'ปิดรายงาน', founder_chat: 'แชตจาก LINE' }
+const NAME: Record<string, string> = { payment_event: 'ผลการชำระเงิน', process_refund: 'คืนเงิน', refund_fee: 'คืนค่าบริการให้ร้าน', execute_proposal: 'ทำตามข้อเสนอที่อนุมัติ', expire_checkout: 'ปิดหน้าชำระที่หมดเวลา', daily_reconcile: 'กระทบยอด', morning_report: 'สรุปเช้า', close_day: 'ปิดรายงาน', founder_chat: 'แชตจาก LINE' }
 export default async function Jobs() {
   const actor = await pageActor('founder', '/admin/jobs')
   const d = await readAs(actor, async tx => ({

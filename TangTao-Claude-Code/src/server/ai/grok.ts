@@ -4,12 +4,14 @@ import type { Step } from './planner'
 import { toolDefinitions } from './registry'
 
 export const MAX_OUTPUT_TOKENS = 1200
+/** max_output_tokens does not limit reasoning or tool-call tokens, so the budget sets aside extra for them. */
+export const RESERVED_OUTPUT_TOKENS = 8000
 const responseBody = z.object({
   output: z.array(z.looseObject({ type: z.string() })),
-  usage: z.object({ input_tokens: z.number().int(), output_tokens: z.number().int() }),
+  usage: z.object({ input_tokens: z.number().int(), output_tokens: z.number().int(), total_tokens: z.number().int().optional(), cost_in_usd_ticks: z.number().nullish() }),
 })
 export type InputItem = Record<string, unknown>
-export interface GrokTurn { step: Step; items: InputItem[]; inputTokens: number; outputTokens: number }
+export interface GrokTurn { step: Step; items: InputItem[]; inputTokens: number; outputTokens: number; reportedMicroUsd: number }
 
 const SYSTEM = `คุณคือผู้ช่วยปฏิบัติการของแพลตฟอร์ม TangTao ตอบผู้ดูแลเป็นภาษาไทย กระชับ
 - ใช้ตัวเลขจากผลของเครื่องมือเท่านั้น หากข้อมูลไม่ครบให้บอกว่าไม่ครบ พร้อมเวลาข้อมูล
@@ -23,9 +25,9 @@ export const systemItem = (today: string): InputItem => ({ role: 'system', conte
 export async function callGrok(input: InputItem[]): Promise<GrokTurn> {
   const c = config().grok
   if (c.provider !== 'xai') throw new Error('grok is not configured')
-  const res = await fetch('https://api.x.ai/v1/responses', {
+  const res = await fetch('https://api.grok.com/v1/responses', {
     method: 'POST', signal: AbortSignal.timeout(c.timeoutMs), headers: { 'content-type': 'application/json', authorization: `Bearer ${c.apiKey}` },
-    body: JSON.stringify({ model: c.model, input, tools: toolDefinitions(), store: false, max_output_tokens: MAX_OUTPUT_TOKENS }),
+    body: JSON.stringify({ model: c.model, input, tools: toolDefinitions(), store: false, include: ['reasoning.encrypted_content'], max_output_tokens: MAX_OUTPUT_TOKENS }),
   })
   if (!res.ok) throw new Error(`xAI returned HTTP ${res.status}`)
   return parseGrok(await res.json())
@@ -40,5 +42,7 @@ export function parseGrok(json: unknown): GrokTurn {
     return { id: f.call_id, name: f.name, args }
   })
   const text = r.output.filter(o => o.type === 'message').flatMap(o => (Array.isArray(o.content) ? o.content : [])).filter(c => c?.type === 'output_text').map(c => String(c.text)).join('\n').slice(0, 4000)
-  return { step: calls.length ? { calls } : { text }, items: r.output, inputTokens: r.usage.input_tokens, outputTokens: r.usage.output_tokens }
+  // Reasoning tokens are billed but reported outside output_tokens; total_tokens has them. 1 USD = 10^10 ticks.
+  const outputTokens = Math.max(r.usage.output_tokens, (r.usage.total_tokens ?? 0) - r.usage.input_tokens)
+  return { step: calls.length ? { calls } : { text }, items: r.output, inputTokens: r.usage.input_tokens, outputTokens, reportedMicroUsd: Math.ceil((r.usage.cost_in_usd_ticks ?? 0) / 10_000) }
 }

@@ -3,12 +3,15 @@ import { AppError } from '@/domain/errors'
 import { type Config, config } from '../config'
 
 export interface CheckoutRequest { paymentId: string; orderId: string; orderCode: string; amountSatang: number; applicationFeeSatang: number; accountId: string; returnUrl: string; attempt: number }
-export interface RefundRequest { refundId: string; providerRef: string; accountId: string; amountSatang: number; applicationFeeRefundSatang: number }
+export interface RefundRequest { refundId: string; providerRef: string; accountId: string; amountSatang: number; attempt: number }
+export interface FeeRefundRequest { refundId: string; providerRef: string; accountId: string; amountSatang: number }
 export interface PaymentProvider {
   name: string
   createCheckout(r: CheckoutRequest): Promise<{ url: string; ref: string }>
   expireCheckout(ref: string, accountId: string): Promise<void>
   refund(r: RefundRequest): Promise<{ ref: string; status: 'succeeded' | 'pending' | 'failed' }>
+  /** Gives back our share of the fee. Only called once the customer's refund is confirmed. */
+  refundFee(r: FeeRefundRequest): Promise<void>
   /** What the provider itself believes, for reconciliation. Null when there is nothing external to compare. */
   lookup(providerRef: string, accountId: string): Promise<{ receivedSatang: number; refundedSatang: number } | null>
 }
@@ -17,7 +20,8 @@ const mock: PaymentProvider = {
   name: 'mock',
   createCheckout: async r => ({ url: `/pay/demo/${r.orderId}`, ref: `cs_mock_${r.paymentId}` }),
   expireCheckout: async () => {},
-  refund: async r => ({ ref: `re_mock_${r.refundId}`, status: 'succeeded' }),
+  refund: async r => ({ ref: `re_mock_${r.refundId}_${r.attempt}`, status: 'succeeded' }),
+  refundFee: async () => {},
   lookup: async () => null,
 }
 
@@ -26,8 +30,7 @@ const mock: PaymentProvider = {
  * takes application_fee_amount. Stripe does not support separate charges and transfers in Thailand, so
  * affiliate and agency shares are recorded in our ledger and paid outside the system.
  */
-export function stripeProvider(c: Config['payments']): PaymentProvider {
-  const stripe = new Stripe(c.secretKey!, { maxNetworkRetries: 2, timeout: 15_000 })
+export function stripeProvider(c: Config['payments'], stripe = new Stripe(c.secretKey!, { maxNetworkRetries: 2, timeout: 15_000 })): PaymentProvider {
   return {
     name: 'stripe_test',
     async createCheckout(r) {
@@ -47,17 +50,21 @@ export function stripeProvider(c: Config['payments']): PaymentProvider {
       if (s.status === 'open') await stripe.checkout.sessions.expire(ref, {}, { stripeAccount: accountId })
     },
     async refund(r) {
-      const opts = { stripeAccount: r.accountId }
-      const refund = await stripe.refunds.create({ payment_intent: r.providerRef, amount: r.amountSatang, refund_application_fee: false, metadata: { refund_id: r.refundId } }, { ...opts, idempotencyKey: `refund:${r.refundId}` })
-      if (r.applicationFeeRefundSatang > 0 && refund.status !== 'failed') {
-        // Stripe's automatic fee refund is proportional to the whole charge, including delivery and deposit. Ours depends on food only.
-        const pi = await stripe.paymentIntents.retrieve(r.providerRef, { expand: ['latest_charge'] }, opts)
-        const fee = (pi.latest_charge as Stripe.Charge | null)?.application_fee
-        const feeId = typeof fee === 'string' ? fee : fee?.id
-        if (!feeId) throw new Error('application fee not found on charge')
-        await stripe.applicationFees.createRefund(feeId, { amount: r.applicationFeeRefundSatang, metadata: { refund_id: r.refundId } }, { idempotencyKey: `fee-refund:${r.refundId}` })
-      }
+      // Stripe may forget an idempotency key after 24 hours. An unfinished job replayed later must find its own refund, not make a second one.
+      const made = await stripe.refunds.list({ payment_intent: r.providerRef, limit: 100 }, { stripeAccount: r.accountId })
+      const refund = made.data.find(x => x.metadata?.refund_id === r.refundId && x.status !== 'failed' && x.status !== 'canceled') ?? await stripe.refunds.create({ payment_intent: r.providerRef, amount: r.amountSatang, refund_application_fee: false, metadata: { refund_id: r.refundId } }, { stripeAccount: r.accountId, idempotencyKey: `refund:${r.refundId}:${r.attempt}` })
       return { ref: refund.id, status: refund.status === 'succeeded' ? 'succeeded' : refund.status === 'failed' || refund.status === 'canceled' ? 'failed' : 'pending' }
+    },
+    async refundFee(r) {
+      // Stripe's automatic fee refund is proportional to the whole charge, including delivery and deposit. Ours depends on food only.
+      const pi = await stripe.paymentIntents.retrieve(r.providerRef, { expand: ['latest_charge'] }, { stripeAccount: r.accountId })
+      const fee = (pi.latest_charge as Stripe.Charge | null)?.application_fee
+      const feeId = typeof fee === 'string' ? fee : fee?.id
+      if (!feeId) throw new Error('application fee not found on charge')
+      // A job replayed days later is past Stripe's idempotency window, so look before giving money back.
+      const done = await stripe.applicationFees.listRefunds(feeId, { limit: 100 })
+      if (done.data.some(x => x.metadata?.refund_id === r.refundId)) return
+      await stripe.applicationFees.createRefund(feeId, { amount: r.amountSatang, metadata: { refund_id: r.refundId } }, { idempotencyKey: `fee-refund:${r.refundId}` })
     },
     async lookup(ref, accountId) {
       const pi = await stripe.paymentIntents.retrieve(ref, { expand: ['latest_charge'] }, { stripeAccount: accountId })

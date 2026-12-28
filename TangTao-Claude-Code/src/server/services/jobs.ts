@@ -6,7 +6,7 @@ import { type Actor, audit, enqueueJob, enqueueMessage, founderId, loadActor, op
 import { clock, type Db, type Row, type Tx } from '../db'
 import { type BusinessSummary, businessSummary, closeStatements, matureCommissions, reconcile } from './finance'
 import { expireHolds, runAcceptanceSla, runOverdueReturns } from './orders'
-import { expireCheckout, processPaymentEvent, processRefund } from './payments'
+import { expireCheckout, processFeeRefund, processPaymentEvent, processRefund } from './payments'
 import { executeProposal, expireProposals } from './proposals'
 
 /** Bangkok wall-clock schedule. One external scheduler calls the tick; the dedupe key makes extra calls harmless. */
@@ -21,6 +21,7 @@ const LEASE_SECONDS = 120
 const handlers: Record<string, (db: Db, payload: Row) => Promise<unknown>> = {
   payment_event: (db, p) => db.tx(tx => processPaymentEvent(tx, p.id)),
   process_refund: (db, p) => processRefund(db, p.refundId),
+  refund_fee: (db, p) => processFeeRefund(db, { refundId: p.refundId, amountSatang: p.amountSatang }),
   execute_proposal: (db, p) => executeProposal(db, p.proposalId),
   expire_checkout: (db, p) => expireCheckout(db, p.orderId),
   daily_reconcile: db => reconcile(db),
@@ -91,7 +92,7 @@ async function fail(tx: Tx, table: 'jobs' | 'outbox', row: Row, e: unknown, now:
     return
   }
   await tx.q(`update ${table} set status = 'dead', locked_until = null, last_error = $2 where id = $1`, [row.id, safeError(e)])
-  await openTicket(tx, { kind: 'dead_letter', severity: ['payment_event', 'process_refund', 'execute_proposal'].includes(row.kind) ? 1 : 2, title: `งานอัตโนมัติล้มเหลว: ${row.kind ?? row.template}`, dedupeKey: `dead:${row.id}:${row.replays}`, detail: { table, id: row.id, error: safeError(e) }, at: now })
+  await openTicket(tx, { kind: 'dead_letter', severity: ['payment_event', 'process_refund', 'refund_fee', 'execute_proposal'].includes(row.kind) ? 1 : 2, title: `งานอัตโนมัติล้มเหลว: ${row.kind ?? row.template}`, dedupeKey: `dead:${row.id}:${row.replays}`, detail: { table, id: row.id, error: safeError(e) }, at: now })
 }
 
 async function sendMessage(db: Db, m: Row): Promise<'sent' | 'cancelled'> {
@@ -103,6 +104,8 @@ async function sendMessage(db: Db, m: Row): Promise<'sent' | 'cancelled'> {
       if (o?.status !== 'awaiting_store') return { cancel: 'ร้านดำเนินการแล้ว' }
     }
     if (m.channel === 'in_app') return { ok: true }
+    // LINE forgets a retry key after 24 hours, so an older attempt could be delivered twice. By then the Dashboard is the better source.
+    if ((m.attempts > 1 || m.replays > 0) && (await clock(tx)).getTime() - new Date(m.created_at).getTime() > 23 * 3_600_000) return { cancel: 'เกิน 24 ชั่วโมง ไม่ส่งซ้ำ ดูได้ใน Dashboard' }
     return { line: (await tx.maybe<{ subject: string }>(`select subject from auth_identities where provider = 'line_founder' and profile_id = $1`, [m.recipient_id]))?.subject ?? null }
   })
   if (check.cancel) { await db.tx(tx => tx.q(`update outbox set status = 'cancelled', last_error = $2 where id = $1`, [m.id, check.cancel])); return 'cancelled' }

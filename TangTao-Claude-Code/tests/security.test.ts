@@ -170,6 +170,11 @@ describe('xAI Responses adapter', () => {
     expect(parseGrok({ usage, output: [{ type: 'reasoning' }, { type: 'function_call', call_id: 'c1', name: 'get_system_health', arguments: '{}' }, { type: 'function_call', call_id: 'c2', name: 'x', arguments: '{bad' }] }).step).toEqual({ calls: [{ id: 'c1', name: 'get_system_health', args: {} }, { id: 'c2', name: 'x', args: null }] })
     expect(parseGrok({ usage, output: [{ type: 'message', content: [{ type: 'output_text', text: 'ok' }] }] }).step).toEqual({ text: 'ok' })
   })
+  it('charges reasoning tokens and the price xAI reports, whichever is higher', () => {
+    // Shape and numbers from xAI's reference: 110 reasoning tokens are not part of output_tokens.
+    const usage = { input_tokens: 32, output_tokens: 9, output_tokens_details: { reasoning_tokens: 110 }, total_tokens: 151, cost_in_usd_ticks: 12_345_678 }
+    expect(parseGrok({ usage, output: [] })).toMatchObject({ inputTokens: 32, outputTokens: 119, reportedMicroUsd: 1235 })
+  })
   it('runs a stubbed tool round, caps rounds at four, and falls back when the API fails', async () => {
     const env = { APP_MODE: 'pilot', DATABASE_URL: 'postgres://u@localhost/x', GROK_PROVIDER: 'xai', XAI_API_KEY: 'test', GROK_MODEL: 'test-model', XAI_INPUT_USD_PER_MTOK: '1', XAI_OUTPUT_USD_PER_MTOK: '1' }
     for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v)
