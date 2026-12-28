@@ -1,0 +1,55 @@
+import { Phone } from 'lucide-react'
+import { notFound } from 'next/navigation'
+import { ActionButton } from '@/components/action'
+import { EvidenceList, loadOrder, Timeline } from '@/components/order-parts'
+import { AutoRefresh } from '@/components/shell'
+import { Bill, buttonStyle, Card, Money, Notice, Row, StatusBadge } from '@/components/ui'
+import { HOLD_STATUS_TH, ORDER_STATUS_TH, PAYMENT_STATUS_TH } from '@/domain/labels'
+import { dateTimeTh, timeTh } from '@/domain/time'
+import { now, pageActor, readAs, uuidOr404 } from '@/server/page'
+import { IssueForm, PayButton, ScheduleReturn } from './client'
+
+export const metadata = { title: 'ติดตามออเดอร์' }
+export default async function OrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string }> }) {
+  const id = uuidOr404((await params).id)
+  const actor = await pageActor(null, `/orders/${id}`)
+  const b = await readAs(actor, tx => loadOrder(tx, id))
+  if (!b || b.o.customer_id !== actor.id) notFound()
+  const { o, payment: p, hold, ret, contact } = b
+  const checking = (await searchParams).from === 'payment' && o.status === 'awaiting_payment' && p.status === 'pending'
+  const at = await now()
+  const live = !['cancelled'].includes(o.status) && !(o.status === 'delivered' && o.closed_at)
+  return (
+    <main id="main" className="mx-auto max-w-[530px] space-y-4 p-4 pb-10">
+      {live && <AutoRefresh seconds={checking ? 3 : 10} />}
+      <header><p className="text-muted">#{o.code} · {o.snapshot.branchName}</p><h1 className="text-heading font-semibold" aria-live="polite">{ORDER_STATUS_TH[o.status as keyof typeof ORDER_STATUS_TH]}</h1><div className="mt-2 flex flex-wrap gap-2"><StatusBadge status={p.status} labels={PAYMENT_STATUS_TH} />{hold?.equipment_id && !['released', 'expired'].includes(hold.status) && <StatusBadge status={hold.status} labels={Object.fromEntries(Object.entries(HOLD_STATUS_TH).map(([k, v]) => [k, `เตา: ${v}`]))} />}</div></header>
+
+      {o.status === 'awaiting_payment' && <Card className="space-y-3">
+        {checking ? <Notice tone="warn" title="กำลังรอผู้รับชำระเงินยืนยัน">ยังไม่ต้องจ่ายซ้ำ หน้านี้จะอัปเดตเอง</Notice> : p.status === 'failed' ? <Notice tone="bad" title="ชำระไม่สำเร็จ">ยังไม่มีการตัดเงิน ลองใหม่ได้จนถึง {timeTh(o.hold_until)}</Notice> : <Notice tone="warn">ล็อกคิวและเตาไว้ถึง {timeTh(o.hold_until)}</Notice>}
+        <PayButton orderId={o.id} amount={o.total_satang} disabled={new Date(o.hold_until) <= at} />
+        <ActionButton tone="plain" full url={`/api/orders/${o.id}/transition`} body={{ version: o.version, action: 'cancel' }}>ยกเลิกรายการ</ActionButton>
+      </Card>}
+      {o.status === 'cancelled' && <Notice tone={p.review_state === 'held' ? 'warn' : 'info'} title={o.cancel_reason}>{p.status === 'refunded' ? 'คืนเงินครบแล้ว' : p.paid_at ? 'รับเงินไว้แล้วและกำลังตรวจเพื่อคืนให้ ไม่ต้องจ่ายซ้ำ' : 'ยังไม่มีการตัดเงิน เลือกรอบใหม่ได้เลย'}</Notice>}
+      {o.status === 'awaiting_store' && <Card><p>ร้านมีเวลา 10 นาทีในการรับออเดอร์ ถ้าเกินเวลาผู้ดูแลจะเข้ามาช่วย</p><ActionButton tone="plain" full className="mt-3" url={`/api/orders/${o.id}/transition`} body={{ version: o.version, action: 'cancel' }}>ยกเลิกและขอคืนเงิน</ActionButton></Card>}
+
+      {ret && <Card className="space-y-2"><h2 className="text-[1.1875rem] font-semibold">การคืนเตา</h2>
+        {ret.status === 'out' && <><p>คืนภายใน <b>{dateTimeTh(ret.scheduled_at ?? ret.due_at)}</b>{ret.scheduled_at ? ' (นัดแล้ว)' : ''}</p>{new Date(ret.scheduled_at ?? ret.due_at) < at && <Notice tone="bad">เลยเวลาคืนแล้ว โทรหาร้านเพื่อนัดคืน</Notice>}<ScheduleReturn orderId={o.id} due={new Date(ret.due_at).toISOString()} /></>}
+        {ret.status === 'inspecting' && <p>ร้านรับเตาแล้ว กำลังตรวจสภาพ</p>}
+        {ret.status === 'approved' && <p>ตรวจผ่านแล้ว มัดจำ <Money satang={o.deposit_satang} /> {p.refunded_deposit_satang ? 'คืนให้แล้ว' : 'กำลังคืน'}</p>}
+        {ret.status === 'disputed' && <Notice tone="warn" title="ร้านแจ้งว่าเตาชำรุด">มัดจำ <Money satang={o.deposit_satang} /> พักไว้จนกว่าผู้ดูแลจะตรวจ ร้านหักเงินเองไม่ได้<span className="block">ร้านระบุว่า: {ret.notes}</span></Notice>}
+        {ret.status === 'resolved' && <p>ตัดสินแล้ว คืนมัดจำ <Money satang={p.refunded_deposit_satang} />{p.forfeited_deposit_satang > 0 && <> ให้ร้าน <Money satang={p.forfeited_deposit_satang} /></>}</p>}
+        <EvidenceList items={b.evidence as { id: string }[]} />
+      </Card>}
+
+      <Card><h2 className="mb-1 text-[1.1875rem] font-semibold">รายการ</h2>
+        {b.lines.length > 1 && <ul className="mb-2 text-label text-muted">{b.lines.map(l => <li key={l.name}>{l.name} × {l.qty}</li>)}</ul>}
+        <Bill b={o.snapshot.breakdown} stove={o.snapshot.stove} setName={b.lines.length === 1 ? b.lines[0]!.name : undefined} />
+        <dl className="mt-3 border-t border-dashed border-line pt-2"><Row label={o.fulfillment === 'delivery' ? 'ส่งที่บ้าน' : 'รับเอง'}>{dateTimeTh(o.slot_at)}</Row>{contact?.address && <Row label="ที่อยู่">{contact.address}</Row>}
+          {b.refunds.filter(r => r.status !== 'rejected').map(r => <Row key={r.id} label={r.status === 'succeeded' ? 'คืนแล้ว' : 'กำลังดำเนินการคืน'}><Money satang={r.total_satang} /></Row>)}</dl>
+      </Card>
+      <a className={buttonStyle({ full: true })} href={`tel:${o.snapshot.branchPhone}`}><Phone aria-hidden className="size-5" />โทรหาร้าน {o.snapshot.branchPhone}</a>
+      {o.paid_at && <IssueForm orderId={o.id} />}
+      <Card><h2 className="mb-3 text-[1.1875rem] font-semibold">ประวัติ</h2><Timeline events={b.events} /></Card>
+    </main>
+  )
+}

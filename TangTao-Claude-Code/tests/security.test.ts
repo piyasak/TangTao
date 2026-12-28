@@ -14,7 +14,7 @@ import { replay, runTick, runWorker } from '@/server/services/jobs'
 import { ingestLineWebhook } from '@/server/services/line'
 import { reportIssue, transitionOrder } from '@/server/services/orders'
 import { merchantConfig, recordFollowup } from '@/server/services/partners'
-import { createProposal, decideProposal } from '@/server/services/proposals'
+import { decideProposal } from '@/server/services/proposals'
 import { returnAction } from '@/server/services/returns'
 import { actorOf, at, steppedUp, testDb } from './helpers'
 
@@ -250,14 +250,19 @@ describe('jobs, schedule and reconciliation', () => {
     const before = await money()
     await ticketAction(db, f, t.id, { action: 'recheck', version: t.version, reason: 'ตรวจอีกรอบ' })
     expect(await money()).toEqual(before)
-    const st = await one(`select id, version from statements where merchant_id = $1 order by business_date desc limit 1`, [M.suan])
+    // Closed before the mismatch was known, so reconciliation has since put it on hold.
+    const statement = () => one(`select id, version, status from statements where merchant_id = $1 order by business_date desc limit 1`, [M.suan])
+    const st = await statement()
+    expect(st.status).toBe('blocked')
     await expect(db.tx(tx => statementAction(tx, f, st.id, { action: 'approve', version: st.version, reason: 'ปิดรอบ' }))).rejects.toMatchObject({ code: 'CONFLICT' })
     t = await get()
     await expect(ticketAction(db, f, t.id, { action: 'resolve', version: t.version, reason: 'ปิดเลย' })).rejects.toMatchObject({ code: 'CONFLICT' })
     await ticketAction(db, f, t.id, { action: 'post_missing_deposit', version: t.version, reason: 'มัดจำตกหล่นจากการนำเข้า' })
     expect((await reconcile(db)).mismatches).toBe(0)
     expect((await get()).status).toBe('resolved')
-    await db.tx(tx => statementAction(tx, f, st.id, { action: 'approve', version: st.version, reason: 'ปิดรอบ' }))
+    const freed = await statement()
+    expect(freed.status).toBe('draft')
+    await db.tx(tx => statementAction(tx, f, freed.id, { action: 'approve', version: freed.version, reason: 'ปิดรอบ' }))
   })
   it('alerts the founder at once for unsafe food', async () => {
     const ploy = await actorOf(db, P.ploy)

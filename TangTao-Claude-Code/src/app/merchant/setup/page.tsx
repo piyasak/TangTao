@@ -1,0 +1,43 @@
+import { CheckCircle2, Circle } from 'lucide-react'
+import { ActionButton } from '@/components/action'
+import { Badge, Card, Empty, Money, Notice, PageTitle, StatusBadge } from '@/components/ui'
+import { CATEGORY_TH, MERCHANT_STATUS_TH } from '@/domain/labels'
+import { bangkokDate, dateTimeTh, shiftDate } from '@/domain/time'
+import { getDb } from '@/server/db'
+import { now, pageActor, readAs } from '@/server/page'
+import { upcomingSlots } from '@/server/services/catalog'
+import { readiness } from '@/server/services/partners'
+import { BranchPicker, myBranch } from '../branch'
+import { MenuForm, ProfileForm, SlotForm, SlotRow, StoveForm } from './forms'
+
+export const metadata = { title: 'ตั้งร้านและเมนู' }
+export default async function Setup({ searchParams }: { searchParams: Promise<{ branch?: string }> }) {
+  const actor = await pageActor('merchant', '/merchant/setup')
+  const at = await now()
+  const q = (await searchParams).branch
+  const d = await readAs(actor, async tx => {
+    const { branch, all } = await myBranch(tx, actor, q)
+    return { branch, all, menus: await tx.q('select * from menus where branch_id = $1 order by kind desc, active desc, price_satang', [branch.id]), stoves: await tx.q('select id, code, condition from equipment where branch_id = $1 order by code', [branch.id]), slots: await tx.q(`select id, starts_at, capacity, active from slots where branch_id = $1 and starts_at > $2 order by starts_at limit 12`, [branch.id, at]) }
+  })
+  const b = d.branch // already proven to be one of this member's branches
+  const { ready, left } = await (await getDb()).tx(async tx => ({ ready: await readiness(tx, b.id), left: await upcomingSlots(tx, [b.id], at) }))
+  const list: [keyof typeof ready, string][] = [['menu', 'มีชุดอาหารที่เปิดขายอย่างน้อยหนึ่งชุด'], ['slot', 'มีรอบขายข้างหน้า'], ['payment', 'ช่องทางรับเงินพร้อม (ผู้ดูแลเชื่อมให้)'], ['approved', 'ผู้ดูแลอนุมัติร้านแล้ว']]
+  const url = `/api/merchant/${b.id}/config`
+  return (
+    <>
+      <BranchPicker all={d.all as never} current={b.id} path="/merchant/setup" />
+      <PageTitle title="ตั้งร้านและเมนู"><StatusBadge status={b.merchant_status} labels={MERCHANT_STATUS_TH} /></PageTitle>
+      {b.merchant_status === 'changes_requested' && <Notice tone="bad" title="ผู้ดูแลขอให้แก้ไข" className="mb-4">{b.review_reason}</Notice>}
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Card ops><h2 className="mb-2 text-[1.1875rem] font-semibold">พร้อมเปิดขายหรือยัง</h2><ul className="space-y-2">{list.map(([k, t]) => <li key={k} className="flex gap-2">{ready[k] ? <CheckCircle2 aria-label="เสร็จแล้ว" className="mt-0.5 size-5 shrink-0 text-herb" /> : <Circle aria-label="ยังไม่เสร็จ" className="mt-0.5 size-5 shrink-0 text-muted" />}{t}</li>)}</ul>
+          {['draft', 'changes_requested'].includes(b.merchant_status) && <div className="mt-4"><ActionButton full url={url} body={{ action: 'submit' }}>ส่งให้ผู้ดูแลตรวจ</ActionButton></div>}</Card>
+        <Card ops><h2 className="mb-2 text-[1.1875rem] font-semibold">ข้อมูลร้าน</h2><ProfileForm url={url} b={{ version: b.version, name: b.name, phone: b.phone, address: b.address, fee: b.delivery_fee_satang, deposit: b.deposit_satang, delivery: b.delivery_enabled, pickup: b.pickup_enabled, returnTime: String(b.return_time).slice(0, 5) }} /></Card>
+        <Card ops><div className="mb-2 flex items-center justify-between gap-2"><h2 className="text-[1.1875rem] font-semibold">เมนู</h2><MenuForm url={url} /></div>
+          {d.menus.length ? <ul className="divide-y divide-line">{d.menus.map(m => <li key={m.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="font-medium">{m.name}</p><p className="text-label text-muted"><Money satang={m.price_satang} /> {m.kind === 'set' ? `ต่อคน · ${CATEGORY_TH[m.category]} · ${m.grams_per_person} กรัม` : 'ต่อชิ้น · ของเพิ่ม'}</p>{!m.active && <Badge>ปิดขาย</Badge>}</div><MenuForm url={url} m={{ id: m.id, version: m.version, category: m.category, kind: m.kind, name: m.name, description: m.description, price: m.price_satang, grams: m.grams_per_person, active: m.active }} /></li>)}</ul> : <Empty title="ยังไม่มีเมนู">เริ่มจากชุดที่ขายดีที่สุดหนึ่งชุด</Empty>}</Card>
+        <Card ops><h2 className="mb-2 text-[1.1875rem] font-semibold">รอบขายและความจุ</h2><SlotForm url={url} today={bangkokDate(at)} tomorrow={shiftDate(bangkokDate(at), 1)} />
+          <ul className="mt-3 divide-y divide-line">{d.slots.map(s => <SlotRow key={`${s.id}:${s.capacity}:${s.active}`} url={url} s={{ id: s.id, label: dateTimeTh(s.starts_at), capacity: s.capacity, active: s.active, left: left.find(x => x.id === s.id)?.left ?? null }} />)}</ul></Card>
+        <Card ops><h2 className="mb-2 text-[1.1875rem] font-semibold">เตาให้ยืม</h2><ul className="mb-3 divide-y divide-line">{d.stoves.map(s => <li key={s.id} className="flex items-center justify-between gap-2 py-2"><span>{s.code}</span><span className="flex items-center gap-2">{s.condition === 'ready' ? <Badge tone="good">ใช้งาน</Badge> : s.condition === 'disputed' ? <Badge tone="bad">มีข้อพิพาท</Badge> : <Badge>เลิกใช้</Badge>}{s.condition !== 'disputed' && <ActionButton tone="plain" url={url} body={{ action: 'stove', id: s.id, retired: s.condition === 'ready' }}>{s.condition === 'ready' ? 'เลิกใช้' : 'ใช้อีกครั้ง'}</ActionButton>}</span></li>)}</ul><StoveForm url={url} /></Card>
+      </div>
+    </>
+  )
+}

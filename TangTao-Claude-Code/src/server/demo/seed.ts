@@ -6,7 +6,7 @@ import { loadActor } from '../core'
 import type { Db } from '../db'
 import { reconcile } from '../services/finance'
 import { runTick, runWorker } from '../services/jobs'
-import { createOrder, createQuote, transitionOrder } from '../services/orders'
+import { createOrder, createQuote, orderEvent, transitionOrder } from '../services/orders'
 import { ingestPaymentWebhook } from '../services/payments'
 import { returnAction } from '../services/returns'
 import { B, DEMO_START, LINE_FOUNDER, LINK, M, MENU, P } from './fixtures'
@@ -131,7 +131,7 @@ export async function seedDemo(db: Db) {
   await complete(1, { customer: P.nan, branch: B.suan, menu: MENU.shabu, people: 5, delivery: false, stove: false }, P.malee, false)
   await complete(1, { customer: P.nan, people: 8, time: '19:30' }, P.somchai, false) // stove back, waiting for inspection
 
-  // A payment whose deposit never reached the ledger: 1,150 received, 850 recorded (the prototype's ฿300 case).
+  // A payment whose deposit never reached the ledger (the prototype's ฿300 case).
   await setClock(db, bangkokAt(shiftDate(today, -1), '13:00'))
   const gap = await placeOrder(db, { customer: P.nan, branch: B.suan, menu: MENU.shabu, people: 4, date: shiftDate(today, 1) })
   await db.tx(async tx => {
@@ -139,11 +139,14 @@ export async function seedDemo(db: Db) {
     await tx.q(`update payments set status = 'paid', paid_at = $2, version = 2, provider_charge_ref = 'pi_mock_gap' where order_id = $1`, [o.id, bangkokAt(shiftDate(today, -1), '13:01')])
     await tx.q(`update orders set status = 'awaiting_store', version = 2, paid_at = $2 where id = $1`, [o.id, bangkokAt(shiftDate(today, -1), '13:01')])
     await tx.q(`update holds set status = 'reserved' where order_id = $1`, [o.id])
+    await orderEvent(tx, o.id, 'payment', 'pending', 'paid', null, 'provider', null, bangkokAt(shiftDate(today, -1), '13:01'))
+    await orderEvent(tx, o.id, 'status', 'awaiting_payment', 'awaiting_store', null, 'system', null, bangkokAt(shiftDate(today, -1), '13:01'))
     const e = await tx.one<{ id: string }>(`insert into journal_entries (order_id, kind, idempotency_key, memo, occurred_at) values ($1,'payment',$2,'นำเข้าย้อนหลัง ไม่มีรายการมัดจำ (ข้อมูลทดลอง)',$3) returning id`, [o.id, `import:${o.id}`, bangkokAt(shiftDate(today, -1), '13:01')])
     const fee = Math.round(o.food_satang / 10)
     for (const [a, c, v] of [['processor_clearing', 'cash', o.food_satang + o.delivery_satang], ['merchant_payable', 'food', -o.food_satang], ['merchant_payable', 'fee', fee], ['merchant_payable', 'delivery', -o.delivery_satang], ['platform_revenue', 'fee', -fee]] as const)
       await tx.q('insert into journal_lines (entry_id, account, component, merchant_id, amount_satang) values ($1,$2,$3,$4,$5)', [e.id, a, c, o.merchant_id, v])
   })
+  await setClock(db, bangkokAt(shiftDate(today, -1), '13:03'))
   await advance(db, gap.orderId, ['accept'], P.malee)
 
   // Replay the daily schedule so each report and statement was closed on its own day.

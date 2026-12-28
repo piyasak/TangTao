@@ -43,7 +43,7 @@ export function mutation<S extends z.ZodType>(schema: S, fn: (c: Ctx<z.infer<S>,
       assertSameOrigin(req)
       const actor = await getActor()
       if (!actor) throw new AppError('UNAUTHENTICATED', 'กรุณาเข้าสู่ระบบ')
-      const p = await params
+      const p = (await params) ?? {} // Next passes undefined on routes without a dynamic segment
       if (p.id !== undefined && !z.uuid().safeParse(p.id).success) throw new AppError('NOT_FOUND', 'ไม่พบข้อมูล')
       const body = schema.parse(parseJson(await readBody(req)))
       const db = await getDb()

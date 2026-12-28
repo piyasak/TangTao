@@ -36,5 +36,19 @@
     "tsx": "^4.23.16",
     "typescript": "5.9",
     "vitest": "^5.1.2"
+  },
+  "scripts": {
+    "demo": "node scripts/demo.mjs",
+    "demo:reset": "node scripts/demo.mjs --reset",
+    "demo:line": "tsx scripts/demo-line.ts",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:pg": "node scripts/test-pg.mjs",
+    "test:e2e": "npm run build && playwright test",
+    "shots": "npm run build && SHOTS=1 playwright test"
   }
 }

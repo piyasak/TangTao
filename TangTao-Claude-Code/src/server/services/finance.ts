@@ -34,6 +34,8 @@ export async function reconcile(db: Db) {
       const t = await openTicket(tx, { kind: 'reconciliation', severity: 1, title: `${r.code} ยอดไม่ตรงกัน`, dedupeKey: `recon:${r.payment_id}`, orderId: r.order_id, merchantId: r.merchant_id, branchId: r.branch_id, detail: { received: r.received, refunded: r.refunded, ledger: r.ledger, provider: p ?? null, difference: internal || external }, at: now })
       if (!t.created) await tx.q(`update tickets set status = 'open', resolved_at = null, resolution = null, version = version + 1 where id = $1 and status = 'resolved'`, [t.id])
     }
+    // A report closed before the mismatch was found is held too, and released once every payment agrees.
+    await tx.q(`update statements s set status = case when x.held then 'blocked' else 'draft' end, version = s.version + 1 from (select s2.id, exists(select 1 from tickets t where t.merchant_id = s2.merchant_id and t.status <> 'resolved' and t.kind in ('reconciliation','payment_mismatch')) as held from statements s2 where s2.status in ('draft','blocked')) x where x.id = s.id and s.status <> case when x.held then 'blocked' else 'draft' end`)
     const total = bad.reduce((s, b) => s + Math.abs(b.difference), 0)
     await tx.q('insert into reconciliations (business_date, ran_at, payments_checked, mismatches, difference_satang, detail) values ($1::date,$2,$3,$4,$5,$6::jsonb)', [bangkokDate(now), now, rows.length, bad.length, total, JSON.stringify(bad)])
     return { checked: rows.length, mismatches: bad.length }
@@ -50,6 +52,7 @@ export async function closeStatements(tx: Tx, date: string, now: Date) {
     const s = await tx.one<{ food: number; delivery: number; fee: number; other: number }>(
       `select ${['food', 'delivery', 'fee', 'other'].map(c => `coalesce(-sum(l.amount_satang) filter (where ${c === 'other' ? `l.component not in ('food','delivery','fee')` : `l.component = '${c}'`}), 0)::bigint as ${c}`).join(', ')}
        from journal_lines l join journal_entries e on e.id = l.entry_id left join statement_items i on i.entry_id = e.id where l.merchant_id = $1 and l.account = 'merchant_payable' and i.entry_id is null and e.occurred_at <= $2`, [m.id, now])
+    if (!s.food && !s.delivery && !s.fee && !s.other) continue // e.g. only a deposit moved; nothing to approve
     const { held } = await tx.one<{ held: number }>(`select coalesce(-sum(amount_satang), 0)::bigint as held from journal_lines where merchant_id = $1 and account = 'deposit_liability'`, [m.id])
     const blocked = await openMismatch(tx, m.id)
     const row = await tx.maybe<{ id: string }>(

@@ -1,0 +1,57 @@
+import { expect, test, login, reset } from './helpers'
+test.beforeEach(async ({ page }) => reset(page))
+test.use({ viewport: { width: 390, height: 844 } })
+
+test('T09 keyboard: open a drawer, stay inside it, close it and get focus back', async ({ page }) => {
+  await login(page, 'merchant'); await page.goto('/merchant')
+  const open = page.locator('[data-order=TT110]').getByRole('button', { name: 'ดูรายละเอียด' })
+  await open.focus(); await page.keyboard.press('Enter')
+  const box = page.getByRole('dialog', { name: '#TT110' })
+  await expect(box).toBeVisible()
+  const w = await box.boundingBox(); expect(w!.width).toBe(390)
+  for (let i = 0; i < 6; i++) { await page.keyboard.press('Tab'); expect(await box.evaluate(b => b.contains(document.activeElement))).toBe(true) }
+  await page.keyboard.press('Escape'); await expect(box).toBeHidden(); await expect(open).toBeFocused()
+})
+test('T09 drawer is 400px on desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); await login(page, 'merchant'); await page.goto('/merchant')
+  await page.locator('[data-order=TT110]').getByRole('button', { name: 'ดูรายละเอียด' }).click()
+  expect((await page.getByRole('dialog').boundingBox())!.width).toBe(400)
+})
+test('T09 keyboard reaches the first set with a visible focus ring', async ({ page }) => {
+  await login(page, 'customer'); await page.goto('/shop')
+  const cta = page.getByRole('link', { name: 'เลือกชุดนี้' }).first()
+  for (let i = 0; i < 40 && !(await cta.evaluate(e => e === document.activeElement)); i++) await page.keyboard.press('Tab')
+  await expect(cta).toBeFocused()
+  expect(await cta.evaluate(e => getComputedStyle(e).outlineStyle)).not.toBe('none')
+  await page.keyboard.press('Enter'); await page.waitForURL('**/checkout?*')
+})
+test('T09 empty states say what to do next', async ({ page }) => {
+  await login(page, 'customer'); await page.goto('/shop?budget=1')
+  await login(page, 'merchant3'); await page.goto('/merchant/setup')
+  await expect(page.getByText('ยังไม่มีเมนู', { exact: true })).toBeVisible()
+  await login(page, 'founder'); await page.goto('/admin/approvals')
+  await expect(page.getByText('ไม่มีข้อเสนอรออนุมัติ')).toBeVisible()
+})
+test('T09 loading: the button locks while the request is in flight, so a double tap sends once', async ({ page }) => {
+  await login(page, 'merchant'); await page.goto('/merchant')
+  let sent = 0
+  await page.route('**/transition', async r => { sent++; await new Promise(x => setTimeout(x, 600)); await r.continue() })
+  const b = page.locator('[data-order=TT110]').getByRole('button', { name: 'เริ่มเตรียม' })
+  await b.dblclick(); await expect(b).toBeDisabled()
+  await expect(page.locator('[data-order=TT110]').getByRole('button', { name: 'เตรียมเสร็จแล้ว' })).toBeVisible()
+  expect(sent).toBe(1)
+})
+test('T09 error and offline: input stays, message explains, retry works', async ({ page, context }) => {
+  await login(page, 'agency'); await page.goto('/agency')
+  await page.locator('[data-shop=ร้านเตาเล็ก]').getByRole('button').click()
+  await page.getByRole('textbox', { name: 'ข้อความ', exact: true }).fill('ข้อความที่พิมพ์ไว้')
+  await context.setOffline(true)
+  await expect(page.getByText(/ออฟไลน์|ไม่มีอินเทอร์เน็ต/).first()).toBeAttached()
+  await page.getByRole('button', { name: 'บันทึกว่าติดตามแล้ว' }).click()
+  await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'ข้อความ', exact: true })).toHaveValue('ข้อความที่พิมพ์ไว้')
+  await context.setOffline(false)
+  await page.getByRole('button', { name: 'บันทึกว่าติดตามแล้ว' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(page.locator('[data-shop=ร้านเตาเล็ก]').getByText(/ติดตามล่าสุด/)).toBeVisible()
+})
