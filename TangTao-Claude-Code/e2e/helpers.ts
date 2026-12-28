@@ -6,7 +6,7 @@ export { ORIGIN }
 export const test = base.extend({ baseURL: async ({}, provide) => { await provide(ORIGIN) } })
 export { expect }
 export const WIDTHS = [360, 390, 768, 1440] as const
-const post = (r: APIRequestContext, data: unknown) => r.post('/api/demo', { data, headers: { origin: ORIGIN } })
+const post = (r: APIRequestContext, data: unknown) => r.post('/api/demo', { data, headers: { origin: ORIGIN }, timeout: 30_000 })
 export async function login(page: Page, persona: string) { const r = await post(page.request, { action: 'login', persona }); expect(r.status(), await r.text()).toBe(200) }
 export async function reset(page: Page) { expect((await post(page.request, { action: 'reset' })).status()).toBe(200) }
 /** Moves the demo clock, which also runs whatever was scheduled in between. */

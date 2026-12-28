@@ -26,7 +26,7 @@ These follow fixed rules and are written to the audit log:
 - Releasing a hold after 10 minutes; reminders at 3 and 5 minutes; a case at 10.
 - Reversing commissions in proportion to a refund.
 
-**Every deposit return needs the founder's approval** (founder's decision, 28 December 2026). When a store passes a stove with photo evidence, the system opens a “รออนุมัติคืนมัดจำ” case with the photos and the exact amount. Nothing is returned until it is approved with the PIN, and the case cannot be closed without returning the deposit.
+**Every deposit return needs the founder's approval** (founder's decision, 28 December 2026). When a store passes a stove with photo evidence, the system opens a “รออนุมัติคืนมัดจำ” case with the photos and the exact amount. Nothing is returned until it is approved with the PIN, and the case cannot be closed without returning the deposit. After 2 hours it also shows as a notice on `/admin` and in the 10:00 and 18:00 LINE reminder. The stop switch silences the LINE reminder, not the notice. A reminder never approves anything.
 
 A damaged stove never results in an automatic deduction. The deposit stays held until the founder decides the split.
 

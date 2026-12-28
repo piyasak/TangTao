@@ -175,6 +175,21 @@ test('leaving payment early never counts as paid, and the hold ends after ten mi
   await expect(page.getByText('ยกเลิกแล้ว').first()).toBeVisible()
 })
 
+test('a deposit left undecided for two hours shows as a reminder on the founder’s home page', async ({ page }) => {
+  await login(page, 'merchant'); await page.goto('/merchant')
+  await page.locator('[data-order=TT107]').getByRole('button', { name: 'ตรวจสภาพเตา' }).click()
+  await page.getByLabel('รูปหลักฐาน').setInputFiles({ name: 'stove.png', mimeType: 'image/png', buffer: PNG })
+  await expect(page.getByText(/แนบแล้ว/)).toBeVisible()
+  await page.getByRole('button', { name: 'ผ่านการตรวจ ส่งขอคืนมัดจำ' }).click()
+  await expect(page.locator('[data-order=TT107]').getByRole('button', { name: 'ทำความสะอาดเสร็จ พร้อมใช้' })).toBeVisible()
+  await login(page, 'founder'); await page.goto('/admin')
+  await expect(page.getByRole('link', { name: /TT107 ตรวจเตาผ่านแล้ว/ })).toBeVisible()
+  await expect(page.getByText('มัดจำรออนุมัติคืน 1 รายการ')).toHaveCount(0)
+  await advance(page, 60); await advance(page, 60); await page.reload()
+  await expect(page.getByText('มัดจำรออนุมัติคืน 1 รายการ')).toBeVisible()
+  await page.getByRole('link', { name: 'เปิดรายการที่รอนานสุด' }).click()
+  await expect(page.getByRole('heading', { name: /TT107 ตรวจเตาผ่านแล้ว/ })).toBeVisible()
+})
 test('damaged stove: the store cannot keep the deposit itself; the founder splits it', async ({ page }) => {
   await login(page, 'merchant'); await page.goto('/merchant')
   await page.locator('[data-order=TT107]').getByRole('button', { name: 'ตรวจสภาพเตา' }).click()

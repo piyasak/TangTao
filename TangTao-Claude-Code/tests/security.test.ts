@@ -6,8 +6,8 @@ import { signLine } from '@/server/adapters/line'
 import { opsChat, redact } from '@/server/ai/chat'
 import { parseGrok } from '@/server/ai/grok'
 import { callTool, TOOLS, toolDefinitions } from '@/server/ai/registry'
-import { LINE_FOUNDER, B, M, P } from '@/server/demo/fixtures'
-import { advance, payOrder, placeOrder, resetDemo } from '@/server/demo/seed'
+import { MENU, LINE_FOUNDER, B, M, P } from '@/server/demo/fixtures'
+import { advance, approveDeposit, finishReturn, payOrder, placeOrder, resetDemo } from '@/server/demo/seed'
 import { changeSettings, reviewMerchant, ticketAction } from '@/server/services/admin'
 import { reconcile, statementAction } from '@/server/services/finance'
 import { replay, runTick, runWorker } from '@/server/services/jobs'
@@ -231,6 +231,29 @@ describe('jobs, schedule and reconciliation', () => {
     await Promise.all([runTick(db), runTick(db)])
     const rows = await db.tx(tx => tx.q(`select dedupe_key from jobs where run_at > '2026-12-28T16:00:00+07:00' and kind in ('daily_reconcile','morning_report','close_day') order by run_at`))
     expect(rows.map(r => r.dedupe_key)).toEqual(['close_day:2026-12-28', 'daily_reconcile:2026-12-29', 'morning_report:2026-12-29', 'close_day:2026-12-29', 'daily_reconcile:2026-12-30', 'morning_report:2026-12-30'])
+  })
+  it('reminds the founder about deposits left undecided, in one message, twice a day at most', async () => {
+    await resetDemo(db)
+    const f = await actorOf(db, P.founder)
+    const [a, b] = [await placeOrder(db, {}), await placeOrder(db, { branch: B.suan, menu: MENU.shabu })]
+    for (const [o, store] of [[a, P.somchai], [b, P.malee]] as const) { await payOrder(db, o.orderId); await advance(db, o.orderId, ['accept', 'prepare', 'ready', 'deliver'], store) }
+    const go = async (iso: string) => { await at(db, iso); await runTick(db); await runTick(db); await runWorker(db) }
+    const sent = () => db.tx(tx => tx.q(`select body, status from outbox where template = 'deposit_reminder' order by created_at`))
+    await at(db, '2026-12-29T09:00:00+07:00'); await finishReturn(db, a.orderId)
+    await at(db, '2026-12-29T09:01:00+07:00'); await finishReturn(db, b.orderId, P.malee)
+    await go('2026-12-29T10:00:00+07:00'); expect(await sent()).toHaveLength(0) // waited one hour
+    await go('2026-12-29T18:00:00+07:00')
+    const first = await sent()
+    expect(first).toHaveLength(1); expect(first[0]).toMatchObject({ status: 'sent' }); expect(first[0]!.body).toContain('2 รายการ รวม ฿600')
+    await approveDeposit(db, a.orderId)
+    await go('2026-12-30T10:05:00+07:00')
+    expect(await sent()).toHaveLength(2); expect((await sent())[1]!.body).toContain('1 รายการ รวม ฿300')
+    await go('2026-12-31T00:30:00+07:00'); expect(await sent()).toHaveLength(2) // 18:00 missed during downtime: no message at night
+    expect(await n(`refunds where order_id = $1 and status = 'requested'`, [b.orderId])).toBe(1)
+    await db.tx(tx => changeSettings(tx, f, { action: 'stop', reason: 'ทดสอบหยุด' }))
+    await go('2026-12-31T10:00:00+07:00'); expect((await sent())[2]).toMatchObject({ status: 'cancelled' })
+    await approveDeposit(db, b.orderId)
+    await go('2026-12-31T18:00:00+07:00'); expect(await sent()).toHaveLength(3)
   })
   it('retries three times with backoff, then dead-letters, then replays', async () => {
     await resetDemo(db)

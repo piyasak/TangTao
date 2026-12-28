@@ -5,6 +5,7 @@ import { SEVERITY_TH, TICKET_STATUS } from '@/domain/labels'
 import { bangkokDate, dateTimeTh } from '@/domain/time'
 import { now, pageActor, readAs } from '@/server/page'
 import { businessSummary, operationsMetrics } from '@/server/services/finance'
+import { waitingDeposits } from '@/server/services/returns'
 import { getDb } from '@/server/db'
 import { ReconcileButton } from './finance/client'
 
@@ -17,6 +18,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
   const d = await readAs(actor, async tx => ({
     cases: await tx.q(`select t.id, t.title, t.severity, t.status, t.opened_at, b.name as store, (t.detail->>'difference')::bigint as difference from tickets t left join branches b on b.id = t.branch_id where t.status <> 'resolved' and t.needs_founder = $1 order by t.severity, t.opened_at limit 50`, [!all]),
     follow: (await tx.one(`select count(*)::int as n from tickets where status <> 'resolved' and not needs_founder`)).n as number,
+    deposits: await waitingDeposits(tx, at),
     sync: await tx.maybe('select ran_at, mismatches, payments_checked from reconciliations order by ran_at desc limit 1'), settings: await tx.one('select automation_enabled, stop_reason from app_settings'),
   }))
   // Aggregates read the demo clock, which no browser role may touch; the founder check above already ran.
@@ -26,6 +28,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
       <AutoRefresh seconds={20} />
       <PageTitle title="งานที่ต้องตัดสินใจ">{d.sync ? `กระทบยอดล่าสุด ${dateTimeTh(d.sync.ran_at)} · ตรวจ ${d.sync.payments_checked} รายการ` : 'ยังไม่เคยกระทบยอด'}</PageTitle>
       {!d.settings.automation_enabled && <Notice tone="bad" title="AI และข้อความอัตโนมัติหยุดอยู่" className="mb-4">{d.settings.stop_reason} · ร้านรับออเดอร์และรับชำระเงินได้ตามปกติ <Link className="underline" href="/admin/grok">ไปหน้าสวิตช์</Link></Notice>}
+      {d.deposits.oldest && <Notice tone="warn" title={`มัดจำรออนุมัติคืน ${d.deposits.count} รายการ`} className="mb-4">รวม <Money satang={d.deposits.totalSatang} /> · นานสุดรอตั้งแต่ {dateTimeTh(d.deposits.oldest)} <Link className="inline-flex min-h-12 items-center underline" href={`/admin/cases/${d.deposits.items[0]!.ticketId}`}>เปิดรายการที่รอนานสุด</Link></Notice>}
       <nav aria-label="มุมมองเคส" className="mb-3 flex flex-wrap gap-4"><Link href="/admin" aria-current={!all ? 'page' : undefined} className="flex min-h-12 items-center underline-offset-8 aria-[current]:font-semibold aria-[current]:underline">ต้องตัดสินใจ</Link><Link href="/admin?show=follow" aria-current={all ? 'page' : undefined} className="flex min-h-12 items-center underline-offset-8 aria-[current]:font-semibold aria-[current]:underline">ร้านจัดการอยู่ ({d.follow})</Link></nav>
       {d.cases.length ? <ul className="mb-6 divide-y divide-line rounded-xl border border-line bg-white">{d.cases.map(c => <li key={c.id}><Link href={`/admin/cases/${c.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 hover:bg-cream"><Badge tone={c.severity === 1 ? 'bad' : c.severity === 2 ? 'warn' : 'idle'}>{SEVERITY_TH[c.severity]}</Badge><span className="min-w-0 flex-1 basis-60"><b className="block font-semibold">{c.title}</b><span className="text-label text-muted">{c.store ?? 'ระบบ'} · เปิดเมื่อ {dateTimeTh(c.opened_at)}</span></span>{c.difference ? <span>ส่วนต่าง <Money satang={c.difference} className="font-semibold" /></span> : null}<StatusBadge status={c.status} labels={TICKET_STATUS} /></Link></li>)}</ul>
         : <div className="mb-6"><Empty title="ไม่มีเรื่องค้าง">{d.sync ? `กระทบยอดสำเร็จล่าสุด ${dateTimeTh(d.sync.ran_at)}` : ''}</Empty></div>}

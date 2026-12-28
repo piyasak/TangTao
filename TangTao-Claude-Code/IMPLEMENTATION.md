@@ -20,10 +20,10 @@ Last checked: 28 December 2026, Node 22.24, Postgres 16, Chromium. **All provide
 |---|---|
 | `npm run lint` | Pass |
 | `npm run typecheck` | Pass |
-| `npm test` (PGlite) | 66 of 66 pass |
-| `npm run test:pg` (Postgres 16) | 66 of 66 pass |
+| `npm test` (PGlite) | 67 of 67 pass |
+| `npm run test:pg` (Postgres 16) | 67 of 67 pass |
 | `npm run build` | Pass |
-| `playwright test` | 48 of 48 pass |
+| `playwright test` | 49 of 49 pass |
 | `npm run demo:reset`, `npm run demo:line` | Pass, by hand; all commands in `docs/line-commands.md` tried |
 | Pilot mode on Postgres with no provider keys | `/demo` and demo login 404, webhooks 503, tick 401 without the right secret |
 | `npm audit --omit=dev` | 0 vulnerabilities |

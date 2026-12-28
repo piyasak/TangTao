@@ -8,9 +8,10 @@ One scheduler calls `/api/jobs/tick` every minute. Each tick applies time rules 
 |---|---|
 | 06:00 | Reconcile every payment against the ledger (and Stripe, when connected) |
 | 07:00 | Morning report for yesterday |
+| 10:00 and 18:00 | Remind the founder on LINE about deposits that have waited 2 hours or more. One message lists them all; none is sent if nothing is waiting. A round missed by more than 2 hours is skipped, so nothing arrives at night |
 | 22:30 | Close store statements |
 
-After downtime the next tick catches up on the last 7 days, once per job per day. A failure retries after 1, 5 and 15 minutes. The fourth failure makes it dead and opens a case.
+After downtime the next tick catches up on the last 7 days, once per job per scheduled time. A failure retries after 1, 5 and 15 minutes. The fourth failure makes it dead and opens a case.
 
 ## Replaying a dead job
 

@@ -1,6 +1,6 @@
 import { AppError } from '@/domain/errors'
 import { formatBaht } from '@/domain/money'
-import { addMinutes, bangkokAt, bangkokDate, fullDateTh, shiftDate } from '@/domain/time'
+import { addMinutes, bangkokAt, bangkokDate, dateTimeTh, fullDateTh, shiftDate } from '@/domain/time'
 import { pushToFounder } from '../adapters/line'
 import { type Actor, audit, enqueueJob, enqueueMessage, founderId, loadActor, openTicket, requireRole } from '../core'
 import { clock, type Db, type Row, type Tx } from '../db'
@@ -8,11 +8,14 @@ import { type BusinessSummary, businessSummary, closeStatements, matureCommissio
 import { expireHolds, runAcceptanceSla, runOverdueReturns } from './orders'
 import { expireCheckout, processFeeRefund, processPaymentEvent, processRefund } from './payments'
 import { executeProposal, expireProposals } from './proposals'
+import { waitingDeposits } from './returns'
 
 /** Bangkok wall-clock schedule. One external scheduler calls the tick; the dedupe key makes extra calls harmless. */
 export const SCHEDULE = [
   { kind: 'daily_reconcile', time: '06:00' },
   { kind: 'morning_report', time: '07:00' },
+  { kind: 'deposit_reminder', time: '10:00' },
+  { kind: 'deposit_reminder', time: '18:00' },
   { kind: 'close_day', time: '22:30' },
 ] as const
 const BACKOFF_MINUTES = [1, 5, 15]
@@ -27,6 +30,7 @@ const handlers: Record<string, (db: Db, payload: Row) => Promise<unknown>> = {
   daily_reconcile: db => reconcile(db),
   morning_report: (db, p) => db.tx(tx => dailyReport(tx, 'morning', shiftDate(p.date, -1))),
   close_day: (db, p) => db.tx(async tx => { await closeStatements(tx, p.date, await clock(tx)); await dailyReport(tx, 'close', p.date) }),
+  deposit_reminder: (db, p) => db.tx(tx => depositReminder(tx, p.date, p.time)),
   founder_chat: async (db, p) => {
     const { opsChat } = await import('../ai/chat')
     const founder = await db.tx(tx => loadActor(tx, p.founderId))
@@ -52,6 +56,17 @@ async function dailyReport(tx: Tx, kind: 'morning' | 'close', date: string) {
   await enqueueMessage(tx, { channel: 'line_founder', recipientId: await founderId(tx), template: `${kind}_report`, body: reportText(s), dedupeKey: `${kind}-report:${date}`, at: new Date(s.sourceAt) })
 }
 
+/** One message for everything waiting, twice a day at most. It only reminds: nothing is approved or returned here. */
+async function depositReminder(tx: Tx, date: string, time: string) {
+  const now = await clock(tx)
+  if (now > addMinutes(bangkokAt(date, time), 120)) return // Catching up after downtime: the next round covers it.
+  const w = await waitingDeposits(tx, now)
+  if (!w.count) return
+  const lines = w.items.slice(0, 5).map(i => `• ${i.code} ${i.store} ${formatBaht(i.satang)} รอตั้งแต่ ${dateTimeTh(i.openedAt)}`)
+  if (w.count > 5) lines.push(`และอีก ${w.count - 5} รายการ`)
+  await enqueueMessage(tx, { channel: 'line_founder', recipientId: await founderId(tx), template: 'deposit_reminder', body: [`มัดจำรออนุมัติคืน ${w.count} รายการ รวม ${formatBaht(w.totalSatang)}`, ...lines, 'ตรวจรูปและอนุมัติใน Dashboard'].join('\n'), dedupeKey: `deposit-reminder:${date}:${time}`, at: now })
+}
+
 /** Time-based rules. Holds and payments keep running even when the founder has pressed stop. */
 export async function runTick(db: Db) {
   return db.tx(async tx => {
@@ -69,7 +84,7 @@ export async function runTick(db: Db) {
       const date = shiftDate(today, -i)
       for (const j of SCHEDULE) {
         const at = bangkokAt(date, j.time)
-        if (at > last && at <= now && await enqueueJob(tx, { kind: j.kind, payload: { date }, dedupeKey: `${j.kind}:${date}`, runAt: at, at: now })) scheduled++
+        if (at > last && at <= now && await enqueueJob(tx, { kind: j.kind, payload: { date, time: j.time }, dedupeKey: j.kind === 'deposit_reminder' ? `${j.kind}:${date}:${j.time}` : `${j.kind}:${date}`, runAt: at, at: now })) scheduled++
       }
     }
     await tx.q('update app_settings set last_tick_at = $1', [now])
@@ -103,6 +118,7 @@ async function sendMessage(db: Db, m: Row): Promise<'sent' | 'cancelled'> {
       const o = await tx.maybe(`select status from orders where id::text = $1`, [String(m.dedupe_key).split(':')[2]])
       if (o?.status !== 'awaiting_store') return { cancel: 'ร้านดำเนินการแล้ว' }
     }
+    if (m.template === 'deposit_reminder' && !(await waitingDeposits(tx, await clock(tx))).count) return { cancel: 'ตัดสินใจครบแล้ว' }
     if (m.channel === 'in_app') return { ok: true }
     // LINE forgets a retry key after 24 hours, so an older attempt could be delivered twice. By then the Dashboard is the better source.
     if ((m.attempts > 1 || m.replays > 0) && (await clock(tx)).getTime() - new Date(m.created_at).getTime() > 23 * 3_600_000) return { cancel: 'เกิน 24 ชั่วโมง ไม่ส่งซ้ำ ดูได้ใน Dashboard' }

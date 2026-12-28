@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { AppError } from '@/domain/errors'
-import { DAY } from '@/domain/time'
+import { addMinutes, DAY } from '@/domain/time'
 import { type Actor, audit, managesBranch, openTicket, requireBranch } from '../core'
 import { clock, type Tx } from '../db'
 import { lockOrder, orderEvent, requestRefund } from './orders'
@@ -70,4 +70,14 @@ export async function returnAction(tx: Tx, actor: Actor, orderId: string, body: 
   }
   await audit(tx, { actorId: actor.id, actorType: 'user', action: `return.${body.action}`, targetType: 'order', targetId: orderId, before: { equipment: h.status }, after: body, at: now })
   return { ok: true }
+}
+
+export const DEPOSIT_REMINDER_AFTER_MINUTES = 120
+export interface WaitingDeposits { count: number; totalSatang: number; oldest: Date | null; items: { ticketId: string; code: string; store: string; satang: number; openedAt: Date }[] }
+/** Deposits a store has passed that the founder has left undecided for two hours or more, oldest first. */
+export async function waitingDeposits(tx: Tx, now: Date): Promise<WaitingDeposits> {
+  const rows = await tx.q(`select t.id, t.opened_at, o.code, b.name as store, r.deposit_satang from tickets t join orders o on o.id = t.order_id join branches b on b.id = o.branch_id
+    join refunds r on r.id::text = t.detail->>'refundId' and r.status = 'requested' where t.kind = 'deposit_return' and t.status <> 'resolved' and t.opened_at <= $1 order by t.opened_at, t.id`, [addMinutes(now, -DEPOSIT_REMINDER_AFTER_MINUTES)])
+  const items = rows.map(r => ({ ticketId: r.id as string, code: r.code as string, store: r.store as string, satang: r.deposit_satang as number, openedAt: new Date(r.opened_at) }))
+  return { count: items.length, totalSatang: items.reduce((n, i) => n + i.satang, 0), oldest: items[0]?.openedAt ?? null, items }
 }
