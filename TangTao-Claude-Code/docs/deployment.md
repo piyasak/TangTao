@@ -34,12 +34,32 @@ Nothing here has been run. Each step needs your decision. This version accepts t
 7. **Scheduler.** Exactly [one](scheduler.md). Watch “last tick” for a day.
 8. Repeat the cross-store access checks on staging with two real test accounts.
 
+## Automatic checks and staging deploys
+
+`.github/workflows/ci.yml` runs lint, types, all tests (embedded database and Postgres 16), the build and the browser tests on every push. It needs no secrets.
+
+`.github/workflows/deploy-staging.yml` runs only when you press it: GitHub → Actions → “Deploy to staging” → Run workflow. It repeats every check, applies new migrations, asks your host to deploy, then waits until `/api/health` shows the same commit in `pilot` mode and `/demo` is 404. Until the settings below exist it stops at the first step and changes nothing.
+
+In GitHub → Settings → Secrets and variables → Actions, add:
+
+| Name | Kind | Value |
+|---|---|---|
+| `STAGING_ORIGIN` | Variable | `https://…` address of the staging site |
+| `STAGING_DATABASE_URL` | Secret | Supabase **session pooler** string (GitHub's machines cannot use the IPv6-only direct address) |
+| `STAGING_DEPLOY_HOOK_URL` | Secret | Deploy hook for `main` from your host (Vercel and Render both offer one). Anyone with it can start a deploy |
+
+On the host, set the root folder to `TangTao-Claude-Code`, add the settings from `.env.example`, and **turn off automatic deploys** so only this button deploys. A host other than Vercel or Render must also set `APP_COMMIT` to the deployed commit.
+
+There is no production workflow. The app accepts test payments only, and production needs its own decision.
+
 ## Release
 
-1. `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:e2e` all pass.
+1. CI is green on `main`.
 2. Back up the database.
 3. Apply new migrations. Keep them additive: add first, remove one release later, so the previous version still runs.
 4. Deploy, check health, place one test order, reconcile.
+
+For staging, “Deploy to staging” does steps 1, 3 and the first half of 4. The backup is always yours.
 
 ## Roll back
 

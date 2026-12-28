@@ -74,6 +74,7 @@ Reading the LINE, Stripe and xAI pages on 28 December 2026 led to these fixes:
 - Creating stores, partners, their logins and payment accounts in pilot is done by SQL; there is no screen.
 - Actual processing fees are not imported.
 - Approving a campaign records it. Nothing is published or discounted; coupons are P1.
-- No CI, monitoring, rate limiting at the network edge, load test, backup drill, or automated personal-data deletion.
+- The staging deploy workflow has not been run against a real host; there is none yet.
+- No monitoring, rate limiting at the network edge, load test, backup drill, or automated personal-data deletion.
 - Tested in Chromium only, not inside the LINE app or Safari.
 - A missing order page shows “not found” but answers HTTP 200, because the page shell is sent first. No data is included.
