@@ -13,7 +13,7 @@ Nothing here has been run. Each step needs your decision. This version accepts t
 
 ## Sandbox setup
 
-> The project `tangtao-staging` (Singapore) already has steps 1 and the area and rates of step 3. The founder user is linked too, so step 3 only needs stores and partners. The free plan pauses a project that is not used for a while; resume it in the Supabase dashboard.
+> The project `tangtao-staging` (Singapore) already has steps 1 and the area and rates of step 3. The founder user is linked too, so step 3 only needs stores and partners. The Render service `tangtao-staging` (free plan, Singapore, automatic deploys off) has every non-secret setting. It still needs `DATABASE_URL`, `DATABASE_CA_CERT` and `SUPABASE_SERVICE_ROLE_KEY`. A free service sleeps after 15 minutes without traffic. The free plan pauses a project that is not used for a while; resume it in the Supabase dashboard.
 
 1. **Database.** Create a new, empty Supabase project. Apply `supabase/migrations` in order with the Supabase CLI. Do **not** apply `supabase/local/shim.sql` or any demo seed.
    Confirm Row Level Security shows as on for every table, and that the `evidence` bucket is private.
