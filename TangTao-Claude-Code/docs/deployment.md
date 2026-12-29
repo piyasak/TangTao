@@ -13,9 +13,11 @@ Nothing here has been run. Each step needs your decision. This version accepts t
 
 ## Sandbox setup
 
+> The project `tangtao-staging` (Singapore) already has steps 1 and the area and rates of step 3. It still needs the founder user. The free plan pauses a project that is not used for a while; resume it in the Supabase dashboard.
+
 1. **Database.** Create a new, empty Supabase project. Apply `supabase/migrations` in order with the Supabase CLI. Do **not** apply `supabase/local/shim.sql` or any demo seed.
    Confirm Row Level Security shows as on for every table, and that the `evidence` bucket is private.
-2. **Settings.** Fill in values from `.env.example` in your host's secret settings. `APP_MODE=pilot`. Leave each provider empty until you reach its step.
+2. **Settings.** Fill in values from `.env.example` in your host's secret settings. Supabase signs its database certificate with its own authority, so also download the certificate in Database settings and put its text in `DATABASE_CA_CERT`. `APP_MODE=pilot`. Leave each provider empty until you reach its step.
 3. **First data**, in the SQL editor. Create the operator users in Supabase Auth first, then link them:
 
    ```sql

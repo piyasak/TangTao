@@ -41,4 +41,4 @@ Customer and founder use two separate channels.
 
 ## Supabase
 
-Migrations ran on PGlite and Postgres 16 with a stand-in for Supabase's `auth` and `storage`. They have **not** been run on a Supabase project. Operator sign-in and private storage are written but untested against the service.
+Migrations ran on PGlite and Postgres 16 with a stand-in for Supabase's `auth` and `storage`. They are also applied to a Supabase staging project (Postgres 17), where row security, the append-only ledger and the private photo bucket were checked in the database. Supabase's advisor reports only that five tables have row security and no policy: that is intended, they are server-only. Operator sign-in and private storage are written but untested against the service.
