@@ -28,8 +28,9 @@ Last checked: 28 December 2026, Node 22.24, Postgres 16, Chromium. **All provide
 | Pilot mode on Postgres with no provider keys | `/demo` and demo login 404, webhooks 503, tick 401 without the right secret |
 | `npm audit --omit=dev` | 0 vulnerabilities |
 | Migrations on Supabase `tangtao-staging` | Stored SQL identical to the repository; row security on 47 of 47 tables; ledger, audit and role checks held in a rolled-back test |
-| The app running against Supabase (sign-in, photos) | Not attempted; needs a host and keys |
-| Real LINE, Stripe, xAI | **Blocked**: no credentials; not attempted |
+| The app running against Supabase on Render | Founder sign-in works; photo upload not tried |
+| LINE on staging | Customer sign-in, founder message and reply worked with real accounts |
+| Real Stripe, xAI | **Blocked**: no credentials; not attempted |
 
 ## Acceptance
 

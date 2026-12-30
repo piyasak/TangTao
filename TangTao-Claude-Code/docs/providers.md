@@ -22,13 +22,13 @@ Checked on 28 December 2026 against the official pages linked below and Stripe's
 
 | Topic | Status |
 |---|---|
-| [Webhook signature](https://developers.line.biz/en/docs/messaging-api/verify-webhook-signature/) on the raw body | Documented; tested with local signatures |
-| Push with [`X-Line-Retry-Key`](https://developers.line.biz/en/reference/messaging-api/) | Documented: 409 means already accepted, and the key is forgotten after 24 hours. An attempted message older than 23 hours is therefore cancelled, not resent. Not sent for real. Push is off unless `LINE_PUSH_ENABLED=true` |
-| [ID token check](https://developers.line.biz/en/reference/line-login/#verify-id-token) at `/oauth2/v2.1/verify` | Request and response fields match the docs; not tried with a real token |
+| [Webhook signature](https://developers.line.biz/en/docs/messaging-api/verify-webhook-signature/) on the raw body | Documented; accepted LINE's own webhook test and a real message on staging, 30 December 2026 |
+| Push with [`X-Line-Retry-Key`](https://developers.line.biz/en/reference/messaging-api/) | Documented: 409 means already accepted, and the key is forgotten after 24 hours. An attempted message older than 23 hours is therefore cancelled, not resent. A real reply reached the founder on staging. Push is off unless `LINE_PUSH_ENABLED=true` |
+| [ID token check](https://developers.line.biz/en/reference/line-login/#verify-id-token) at `/oauth2/v2.1/verify` | Request and response fields match the docs; a real sign-in worked on staging through the Developing channel |
 | MINI App channel settings | Each internal channel has its own channel ID and LIFF ID; use both from the same one. The endpoint URL must be `<site>/login`. Scopes `openid` and `profile` are needed: without `openid` LINE returns no ID token |
 | MINI App approval for food ordering and payment | **Unverified**; ask LINE Thailand |
 
-Customer and founder use two separate channels.
+Customer and founder use two separate channels, under the same provider so that LINE gives a person the same user ID in both. The webhook URL is `<site>/api/webhooks/line`. The channel secrets of the two channels look alike: with the wrong one, LINE's webhook test fails with 400.
 
 ## xAI Grok
 
