@@ -20,7 +20,10 @@ export function LoginForms({ next, liffId, operators }: { next: string; liffId: 
     try {
       const liff = await loadLiff(); await liff.init({ liffId: liffId! })
       if (!liff.isLoggedIn()) return liff.login({ redirectUri: window.location.href })
-      const r = await api('/api/auth/line', { idToken: liff.getIDToken() })
+      const idToken = liff.getIDToken()
+      // LINE returns nothing when the channel does not have the openid scope.
+      if (!idToken) return setError({ code: 'DISABLED', message: 'LINE ยังไม่ส่งข้อมูลยืนยันตัวตนให้ร้าน กรุณาปิดหน้านี้แล้วเปิดใหม่ หากยังไม่ได้ให้แจ้งผู้ดูแล' })
+      const r = await api('/api/auth/line', { idToken })
       if (r.ok) done(); else setError(r.error)
     } catch { setError({ code: 'OFFLINE', message: 'เปิด LINE Login ไม่สำเร็จ ลองใหม่อีกครั้ง' }) } finally { setPending(false) }
   }
