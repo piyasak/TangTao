@@ -126,7 +126,7 @@ test('a new store sets itself up, the founder asks for a change, then approves, 
   await login(page, 'merchant3'); await page.goto('/merchant/setup')
   await page.getByRole('button', { name: 'เพิ่มชุด' }).click()
   await page.getByLabel('ชื่อเมนู').fill('หมูกระทะเตาเล็ก'); await page.getByLabel('ราคาต่อคน (บาท)').fill('149'); await page.getByRole('button', { name: 'บันทึกเมนู' }).click()
-  await expect(page.getByText('หมูกระทะเตาเล็ก', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'แก้ไข หมูกระทะเตาเล็ก' })).toBeVisible()
   await page.getByRole('button', { name: 'เพิ่มรอบ' }).click()
   await page.getByRole('button', { name: 'ส่งให้ผู้ดูแลตรวจ' }).click()
   await expect(page.getByRole('button', { name: 'ส่งให้ผู้ดูแลตรวจ' })).toHaveCount(0)
