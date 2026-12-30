@@ -11,7 +11,7 @@ import { returnAction } from '@/server/services/returns'
 import { ingestPaymentWebhook } from '@/server/services/payments'
 import { checkoutFixture, paymentProvider, signFixture } from '@/server/adapters/payments'
 import { byRange } from '@/domain/geo'
-import { searchCatalog } from '@/server/services/catalog'
+import { searchCatalog, storePage } from '@/server/services/catalog'
 import { merchantConfig } from '@/server/services/partners'
 import { actorOf, at, steppedUp, testDb } from './helpers'
 
@@ -270,6 +270,13 @@ describe('T10 delivery to closed case', () => {
 })
 
 describe('catalog', () => {
+  it('shows a store’s own page only while the shop would list it', async () => {
+    const page = () => db.tx(tx => storePage(tx, 'krua-lomwong'))
+    const p = (await page())!; expect(p.items.length).toBeGreaterThan(0); expect(Object.keys(p).sort()).toEqual(['delivery', 'feeSatang', 'items', 'name', 'pickup', 'pin', 'radiusM'])
+    expect(await db.tx(tx => storePage(tx, 'taolek'))).toBeNull() // not approved
+    await db.tx(tx => tx.q(`update branches set is_open = false where slug = 'krua-lomwong'`)); expect(await page()).toBeNull()
+    await db.tx(tx => tx.q(`update branches set is_open = true where slug = 'krua-lomwong'`))
+  })
   it('groups stores by distance and refuses only deliveries beyond the store’s range', async () => {
     const at = (m: number | null) => ({ distanceM: m })
     expect(byRange([1000, 1001, 2000, 2001, 5000, 5001, 0].map(at)).map(g => g.items.map(o => o.distanceM))).toEqual([[1000, 0], [1001, 2000], [2001, 5000], [5001]])

@@ -40,15 +40,17 @@ function MapCanvas({ center, zoom = 15, marker, interactive, onCenter, onReady, 
 }
 
 /** A still map with one pin. When it cannot load, whatever is passed as children takes its place. */
-export function MapPreview({ pin, label, className, children }: { pin: Pin; label: string; className?: string; children?: React.ReactNode }) {
+export function MapPreview({ pin, label, className, onMove, children }: { pin: Pin; label: string; /** A tap opens the picker. The labelled button beside the map does the same for everyone else. */ onMove?: () => void; className?: string; children?: React.ReactNode }) {
   const [failed, setFailed] = useState(false)
   if (failed) return <>{children}</>
-  return <MapCanvas key={`${pin.lat},${pin.lng}`} center={pin} marker={pin} label={label} onFail={() => setFailed(true)} className={cn('h-44 w-full overflow-hidden rounded-xl border border-line', className)} />
+  const map = <MapCanvas key={`${pin.lat},${pin.lng}`} center={pin} marker={pin} label={label} onFail={() => setFailed(true)} className={cn('h-44 w-full overflow-hidden rounded-xl border border-line', className)} />
+  // The strip left free at the bottom keeps the map credits clickable.
+  return onMove ? <div className="relative">{map}<button type="button" tabIndex={-1} aria-hidden data-testid="move-pin" onClick={onMove} className="absolute inset-x-0 top-0 bottom-7 cursor-pointer" /></div> : map
 }
 
-/** The map moves under a fixed pin, which is easier with a thumb than dragging a marker. */
+/** Tap a spot, drag the pin, or move the map. The map then settles so that the pin is in the middle again. */
 export function PinPicker({ open, onOpenChange, value, start, shop, radiusM, title, confirm, onPick, onFail }: { open: boolean; onOpenChange: (o: boolean) => void; value: Pin | null; start: Pin; shop?: Pin | null; radiusM?: number; title: string; confirm: string; onPick: (p: Pin) => void; onFail: () => void }) {
-  return <Sheet open={open} onOpenChange={onOpenChange} title={title} description="เลื่อนแผนที่ให้หมุดอยู่ตรงจุดที่ต้องการ">
+  return <Sheet open={open} onOpenChange={onOpenChange} title={title} description="แตะจุดที่ต้องการ หรือลากหมุดไปวาง">
     {open && <Picker value={value} start={start} shop={shop} radiusM={radiusM} confirm={confirm} title={title} onPick={p => { onPick(p); onOpenChange(false) }} onFail={() => { onFail(); onOpenChange(false) }} />}
   </Sheet>
 }
@@ -59,14 +61,30 @@ function Picker({ value, start, shop, radiusM, confirm, title, onPick, onFail }:
   const found = useRef<Pin | null>(null)
   const [locating, setLocating] = useState(false)
   const [note, setNote] = useState('')
+  const grab = useRef<{ x: number; y: number } | null>(null)
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null)
+  const place = (p: Pin) => { setAt(p); map.current?.easeTo({ center: [p.lng, p.lat], duration: 200, easing: t => t }) }
+  const offset = (e: React.PointerEvent) => {
+    const m = map.current?.getContainer(), g = grab.current
+    if (!m || !g) return null
+    const keep = (n: number, max: number) => Math.max(-max, Math.min(max, n))
+    return { x: keep(e.clientX - g.x, m.clientWidth / 2), y: keep(e.clientY - g.y, m.clientHeight / 2) }
+  }
+  const drop = (e: React.PointerEvent) => {
+    const d = offset(e), m = map.current
+    grab.current = null; setDrag(null)
+    if (!d || !m || Math.hypot(d.x, d.y) < 4) return
+    const c = m.project(m.getCenter()), p = m.unproject([c.x + d.x, c.y + d.y])
+    place({ lat: p.lat, lng: p.lng })
+  }
   // The position can arrive before the map has; then the map opens on it instead.
   const show = () => { if (found.current) map.current?.jumpTo({ center: [found.current.lng, found.current.lat], zoom: 17 }) }
   const locate = () => {
-    if (!navigator.geolocation) { setNote('เครื่องนี้หาตำแหน่งให้ไม่ได้ เลื่อนแผนที่เองได้เลย'); return }
+    if (!navigator.geolocation) { setNote('เครื่องนี้หาตำแหน่งให้ไม่ได้ แตะหรือเลื่อนแผนที่เองได้เลย'); return }
     setLocating(true); setNote('')
     navigator.geolocation.getCurrentPosition(
-      p => { setLocating(false); found.current = { lat: p.coords.latitude, lng: p.coords.longitude }; setAt(found.current); show(); if (p.coords.accuracy > 100) setNote('ตำแหน่งยังไม่แม่น ช่วยเลื่อนหมุดให้ตรงบ้านอีกนิด') },
-      () => { setLocating(false); setNote('ยังไม่ได้รับอนุญาตให้ใช้ตำแหน่ง เลื่อนแผนที่เองได้เลย') }, { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 })
+      p => { setLocating(false); found.current = { lat: p.coords.latitude, lng: p.coords.longitude }; setAt(found.current); show(); if (p.coords.accuracy > 100) setNote('ตำแหน่งยังไม่แม่น ช่วยลากหมุดให้ตรงอีกนิด') },
+      () => { setLocating(false); setNote('ยังไม่ได้รับอนุญาตให้ใช้ตำแหน่ง แตะหรือเลื่อนแผนที่เองได้เลย') }, { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 })
   }
   const far = at && shop && radiusM ? metresBetween(at, shop) : null
   const tooFar = far !== null && far > radiusM!
@@ -74,13 +92,15 @@ function Picker({ value, start, shop, radiusM, confirm, title, onPick, onFail }:
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <Button tone="herb" full disabled={locating} onClick={locate}><Crosshair aria-hidden className="size-5" />{locating ? 'กำลังหาตำแหน่ง' : 'ใช้ตำแหน่งของฉันตอนนี้'}</Button>
       <div className="relative min-h-72 flex-1 overflow-hidden rounded-xl border border-line">
-        <MapCanvas center={value ?? start} zoom={value ? 17 : 14} interactive label={title} onReady={m => { map.current = m; show() }} onCenter={p => { setAt(p) }} onFail={onFail} className="absolute! inset-0" />
-        <MapPin aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 size-11 -translate-x-1/2 -translate-y-full fill-chili stroke-white drop-shadow" />
+        <MapCanvas center={value ?? start} zoom={value ? 17 : 14} interactive label={title} onReady={m => { map.current = m; m.doubleClickZoom.disable(); m.on('click', e => place({ lat: e.lngLat.lat, lng: e.lngLat.lng })); show() }} onCenter={p => { setAt(p) }} onFail={onFail} className="absolute! inset-0" />
+        <div aria-hidden data-testid="pin" className={cn('absolute left-1/2 top-1/2 -ml-7 -mt-14 flex size-14 cursor-grab touch-none items-end justify-center', drag ? 'cursor-grabbing' : 'transition-transform duration-200 ease-linear motion-reduce:transition-none')} style={{ transform: `translate(${drag?.x ?? 0}px, ${drag?.y ?? 0}px)` }}
+          onPointerDown={e => { if (e.isPrimary) { grab.current = { x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId) } }} onPointerMove={e => { if (grab.current && e.isPrimary) setDrag(offset(e)) }} onPointerUp={drop} onPointerCancel={() => { grab.current = null; setDrag(null) }}>
+          <MapPin className="size-12 fill-chili stroke-white drop-shadow" /></div>
         <div className="absolute right-2 top-2 flex flex-col gap-2"><Button aria-label="ขยายแผนที่" onClick={() => map.current?.zoomIn()}><Plus aria-hidden className="size-5" /></Button><Button aria-label="ย่อแผนที่" onClick={() => map.current?.zoomOut()}><Minus aria-hidden className="size-5" /></Button></div>
       </div>
       {note && <p role="status" className="text-label text-muted">{note}</p>}
       {tooFar ? <Notice tone="warn">ห่างจากร้าน {kmTh(far)} ร้านส่งไม่เกิน {kmTh(radiusM!)}</Notice> : far !== null && <p role="status" className="text-label text-muted">ห่างจากร้านประมาณ {kmTh(far)}</p>}
-      <Button tone="chili" full disabled={!at || tooFar} onClick={() => at && onPick(at)}>{at ? confirm : 'เลื่อนแผนที่เพื่อเลือกจุด'}</Button>
+      <Button tone="chili" full disabled={!at || tooFar} onClick={() => at && onPick(at)}>{at ? confirm : 'แตะแผนที่เพื่อเลือกจุด'}</Button>
     </div>
   )
 }

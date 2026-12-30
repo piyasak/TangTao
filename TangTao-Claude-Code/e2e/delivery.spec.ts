@@ -6,7 +6,7 @@ const SET = 'หมูกระทะชุดพร้อมล้อมวง'
 const submit = (p: Page) => p.locator('form').getByRole('button', { name: /ยืนยันและไปชำระ|เลือกจุดส่งก่อน/ })
 async function openCheckout(page: Page) {
   await page.goto('/shop?stove=0')
-  await page.locator('section').filter({ has: page.getByRole('heading', { name: SET, exact: true }) }).last().getByRole('link', { name: 'เลือกชุดนี้' }).click()
+  await page.locator('li').filter({ has: page.getByRole('heading', { name: SET, exact: true }) }).last().getByRole('link', { name: 'เลือกชุดนี้' }).click()
   await page.waitForURL('**/checkout?*')
 }
 const at = async (browser: Browser, latitude: number, longitude: number) => { const c = await browser.newContext({ viewport: { width: 390, height: 844 }, geolocation: { latitude, longitude }, permissions: ['geolocation'] }); await c.route('https://tiles.openfreemap.org/**', r => r.fulfill({ json: { version: 8, sources: {}, layers: [] } })); return c }
@@ -18,7 +18,7 @@ test('first order: the phone number is the only thing typed; second order: nothi
   await page.getByLabel('เบอร์โทร').fill('0811112222')
   await submit(page).click() // no pin yet, so the map opens instead of an error
   const map = page.getByRole('dialog', { name: 'ปักหมุดจุดส่ง' })
-  await expect(map.getByRole('button', { name: 'เลื่อนแผนที่เพื่อเลือกจุด' })).toBeDisabled()
+  await expect(map.getByRole('button', { name: 'แตะแผนที่เพื่อเลือกจุด' })).toBeDisabled()
   await map.getByRole('button', { name: 'ใช้ตำแหน่งของฉันตอนนี้' }).click()
   await map.getByRole('button', { name: 'ส่งตรงนี้' }).click()
   await expect(map).toBeHidden()

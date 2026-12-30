@@ -6,9 +6,9 @@ test.describe('with location', () => {
   test('a visitor taps once and sees stores in groups by distance, nearest first', async ({ page, context }) => {
     await page.goto('/shop'); await expect(page.getByRole('heading', { name: 'ร้านไหนใกล้คุณ?' })).toBeVisible()
     await page.getByRole('button', { name: 'ใช้ตำแหน่งของฉัน' }).click()
-    await expect(page.getByRole('group', { name: /ไม่เกิน 1 กม\./ }).getByText(/ชาบูบ้านสวน · ชาบู · ห่าง 0\.1 กม\./)).toBeVisible()
-    await expect(page.getByRole('group', { name: /1–2 กม\./ }).getByText(/ครัวล้อมวง.*ห่าง 1 กม\./).first()).toBeVisible()
-    await expect(page.getByRole('group', { name: /2–5 กม\./ }).getByText(/แจ่วฮ้อนลุงหนวด/).first()).toBeVisible()
+    await expect(page.getByRole('group', { name: /ไม่เกิน 1 กม\./ }).getByText(/^ชาบู · ห่าง 0\.1 กม\./)).toBeVisible()
+    await expect(page.getByRole('group', { name: /1–2 กม\./ }).getByText(/^หมูกระทะ · ห่าง 1 กม\./)).toBeVisible()
+    await expect(page.getByRole('group', { name: /2–5 กม\./ }).getByRole('heading', { name: 'แจ่วฮ้อนลุงหนวด' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'ระยะจากคุณ' }).getByText('เกิน 5 กม.')).toContainText('ไม่มี')
     expect(page.url()).not.toMatch(/13\.98|100\.62/) // a shared link never says where someone is
     expect((await context.cookies()).find(c => c.name === 'tt_near')).toMatchObject({ httpOnly: true })
@@ -32,4 +32,14 @@ test('a returning customer is grouped from the last delivery without a tap; sign
   await page.getByRole('button', { name: 'ดูร้านใกล้ตรงนี้' }).click(); await expect(page.getByText('วัดจากจุดที่คุณเลือก')).toBeVisible()
   await page.getByRole('button', { name: 'ออกจากระบบ' }).click(); await expect(page.getByRole('heading', { name: 'ร้านไหนใกล้คุณ?' })).toBeVisible()
   await expect.poll(async () => (await context.cookies()).some(c => c.name === 'tt_near')).toBe(false)
+})
+test('one card per restaurant leads to its page, and a set there keeps the choices already made', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await login(page, 'customer'); await page.goto('/shop?people=3&stove=0')
+  await expect(page.getByRole('heading', { name: 'ครัวล้อมวง' })).toHaveCount(1); await expect(page.getByRole('heading', { name: 'หมูกระทะซีฟู้ด' })).toBeVisible()
+  await page.getByRole('link', { name: 'ครัวล้อมวง', exact: true }).click(); await page.waitForURL(/store=krua-lomwong/)
+  await expect(page.getByRole('heading', { level: 1, name: 'ครัวล้อมวง' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'เปิดใน Google Maps' })).toHaveAttribute('href', /13\.989/)
+  await expect(page.getByRole('heading', { name: 'สั่งแยกเพิ่มได้' })).toBeVisible(); await expect(page.getByRole('heading', { name: 'แจ่วฮ้อนเครื่องแน่น' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'เลือกชุดนี้' }).first()).toHaveAttribute('href', /people=3/)
+  await page.getByRole('link', { name: '← ดูทุกร้าน' }).click(); await expect(page.getByRole('heading', { name: 'แจ่วฮ้อนลุงหนวด' })).toBeVisible(); expect(page.url()).toContain('people=3')
 })

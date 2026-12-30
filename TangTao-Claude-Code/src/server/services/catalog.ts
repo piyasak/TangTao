@@ -1,11 +1,12 @@
 import { metresBetween, type Pin, pinOf } from '@/domain/geo'
+import type { Section } from '@/domain/labels'
 import { applyBp } from '@/domain/money'
 import { priceOrder } from '@/domain/pricing'
 import { clock, type Tx } from '../db'
 
 export interface CatalogQuery { area?: string; category?: string; people: number; budgetSatang?: number | null; fulfillment: 'delivery' | 'pickup'; stove: boolean; slotAt?: string | null; menuId?: string | null; branchSlug?: string | null; /** Measure from here. Without an area, stores in every area are then compared. */ near?: Pin | null }
 export interface SetOption {
-  menuId: string; branchId: string; branchName: string; branchPhone: string; menuName: string; description: string; category: string; gramsPerPerson: number; unitSatang: number
+  menuId: string; branchId: string; branchSlug: string; branchName: string; branchPhone: string; menuName: string; description: string; category: string; gramsPerPerson: number; unitSatang: number
   slotId: string | null; slotAt: string | null; slotsLeft: number; freeStoves: number; returnDue: string | null
   perPersonSatang: number; mealSatang: number; depositSatang: number; totalSatang: number
   /** Straight line, when we know where the customer is. */
@@ -36,7 +37,7 @@ export async function searchCatalog(tx: Tx, query: CatalogQuery) {
   const areas = await tx.q<{ slug: string; name_th: string; lat: number | null; lng: number | null }>('select slug, name_th, lat, lng from areas where active order by name_th')
   const area = areas.find(a => a.slug === query.area) ?? areas.find(a => a.slug === 'rangsit') ?? areas[0]
   const menus = await tx.q(
-    `select m.id, m.name, m.description, m.category, m.grams_per_person, m.price_satang, m.version, b.id as branch_id, b.name as branch_name, b.phone,
+    `select m.id, m.name, m.description, m.category, m.grams_per_person, m.price_satang, m.version, b.id as branch_id, b.slug as branch_slug, b.name as branch_name, b.phone,
        b.delivery_fee_satang, b.deposit_satang, b.delivery_enabled, b.pickup_enabled, b.lat, b.lng, b.delivery_radius_m,
        (select count(*)::int from menus x where x.branch_id = b.id and x.kind = 'addon' and x.active) as extras, ph.id as photo_id, ph.ai as photo_ai
      from menus m left join menu_photos ph on ph.id = m.photo_id join branches b on b.id = m.branch_id join merchants me on me.id = b.merchant_id
@@ -62,7 +63,7 @@ export async function searchCatalog(tx: Tx, query: CatalogQuery) {
     const later = mine.filter(s => usable(s) && s !== slot)
     const next = unavailable && unavailable !== 'too_far' ? later.find(s => slotAt && new Date(s.starts_at) > new Date(slotAt)) ?? later[0] : undefined
     return {
-      menuId: m.id, branchId: m.branch_id, branchName: m.branch_name, branchPhone: m.phone, menuName: m.name, description: m.description, category: m.category,
+      menuId: m.id, branchId: m.branch_id, branchSlug: m.branch_slug, branchName: m.branch_name, branchPhone: m.phone, menuName: m.name, description: m.description, category: m.category,
       gramsPerPerson: m.grams_per_person, unitSatang: m.price_satang, slotId: slot?.id ?? null, slotAt: slot ? new Date(slot.starts_at).toISOString() : null,
       slotsLeft: slot?.left ?? 0, freeStoves: slot?.stoves ?? 0, returnDue: slot ? new Date(slot.return_due).toISOString() : null,
       perPersonSatang: b.perPersonSatang, mealSatang: b.mealSatang, depositSatang: b.depositSatang, totalSatang: b.totalSatang,
@@ -72,6 +73,19 @@ export async function searchCatalog(tx: Tx, query: CatalogQuery) {
   const rank = (o: SetOption) => (o.unavailable ? 2 : 0) + (o.overBudget ? 1 : 0)
   options.sort((a, b) => rank(a) - rank(b) || (a.distanceM ?? 0) - (b.distanceM ?? 0) || a.perPersonSatang - b.perPersonSatang || a.menuId.localeCompare(b.menuId))
   return { now: now.toISOString(), areas, area, times, slotAt, options }
+}
+
+/** One store's own page: where it is and what it sells one by one. Only for stores the shop itself would show. */
+export async function storePage(tx: Tx, slug: string) {
+  const store = await tx.maybe(
+    `select b.id, b.name, b.lat, b.lng, b.delivery_enabled, b.pickup_enabled, b.delivery_fee_satang, b.delivery_radius_m from branches b join merchants me on me.id = b.merchant_id
+       join merchant_payment_accounts pa on pa.merchant_id = me.id and pa.status = 'ready' join areas a on a.id = b.area_id
+     where b.slug = $1 and b.is_open and not b.paused_by_ops and me.status = 'approved' and a.active`, [slug])
+  if (!store) return null
+  const items = await tx.q<{ id: string; name: string; price_satang: number; section: Section; photo_id: string | null; photo_ai: 'made' | 'improved' | null }>(
+    `select m.id, m.name, m.price_satang, m.section, m.photo_id, p.ai as photo_ai from menus m left join menu_photos p on p.id = m.photo_id where m.branch_id = $1 and m.kind = 'addon' and m.active order by m.price_satang, m.name`, [store.id])
+  return { name: store.name as string, pin: pinOf(store), delivery: store.delivery_enabled as boolean, pickup: store.pickup_enabled as boolean, feeSatang: store.delivery_fee_satang as number, radiusM: store.delivery_radius_m as number,
+    items: items.map(i => ({ id: i.id, name: i.name, priceSatang: i.price_satang, section: i.section, photo: i.photo_id ? { id: i.photo_id, ai: i.photo_ai } : null })) }
 }
 
 /** What an affiliate can expect from one set, before any order exists. */
