@@ -26,6 +26,7 @@ All JSON. Money is integer satang. Unknown fields are rejected. Browser calls ne
 | GET `/api/evidence/[id]` | | Only that order's customer, store and founder |
 | GET `/api/menu-photos/[id]` | | Anyone who may see the menu item |
 | POST `/api/merchant/[id]/photos` | Raw JPEG, PNG or WebP, 5 MB max → `id, ai` | That store. A new menu item needs its `photoId` |
+| POST `/api/merchant/[id]/line` | `action` = `start` (a one-time code and links), `test`, `remove{id}` | That store. 5 phones, code lasts 15 minutes |
 | POST `/api/merchant/[id]/ai` | `action` = `text` or `photo`, `kind, name?, description?, photoId?` → `suggestion` or `photo` | That store. Approved stores; a picture uses 20 AI credits; saves no menu |
 | GET `/r/[code]`, `/s/[slug]` | | Affiliate link and store direct link; record the visit, then redirect |
 

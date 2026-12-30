@@ -5,6 +5,7 @@ import { dateTimeTh } from '@/domain/time'
 import { paymentProvider, type PaymentEvent, verifyPaymentEvent } from '../adapters/payments'
 import { config } from '../config'
 import { type Actor, audit, enqueueJob, enqueueMessage, openTicket } from '../core'
+import { alertNewOrder } from './store-alerts'
 import { clock, type Db, type Row, type Tx } from '../db'
 import { lockOrder, orderEvent, requestRefund } from './orders'
 import { partners, postEntry } from './ledger'
@@ -109,6 +110,7 @@ async function confirmPaid(tx: Tx, o: Row, p: Row, now: Date) {
     if (c.id) await tx.q('insert into commissions (order_id, beneficiary_id, kind, rate_bp, original_satang, amount_satang, created_at, updated_at) values ($1,$2,$3,$4,$5,$5,$6,$6)', [o.id, c.id, c.kind, c.bp, c.amt, now])
   await postEntry(tx, { order: o, kind: 'payment', key: `payment:${p.id}`, at: now, affiliateId: referral?.affiliate_id, agencyId: agency?.agency_id, lines: paymentLines({ food: o.food_satang, delivery: o.delivery_satang, deposit: o.deposit_satang }, rates) })
   await enqueueMessage(tx, { channel: 'in_app', branchId: o.branch_id, template: 'new_order', body: `ออเดอร์ใหม่ ${o.code} รอบ ${dateTimeTh(o.slot_at)}`, dedupeKey: `new-order:${o.id}`, at: now })
+  await alertNewOrder(tx, o, now)
 }
 
 export interface RefundRow extends Row { id: string; order_id: string; status: string; food_satang: number; delivery_satang: number; deposit_satang: number; total_satang: number; failed_refs: string[] }

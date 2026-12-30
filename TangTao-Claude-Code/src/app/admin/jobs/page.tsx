@@ -20,7 +20,7 @@ export default async function Jobs() {
       <div className="grid gap-4 xl:grid-cols-3 xl:items-start">
         <Card ops><h2 className="mb-2 text-[1.1875rem] font-semibold">ตารางเวลาไทย</h2><dl>{SCHEDULE.map(s => <Row key={s.kind} label={NAME[s.kind]}>{s.time.replace(':', '.')} น.</Row>)}</dl></Card>
         <Card ops><h2 className="mb-2 text-[1.1875rem] font-semibold">งานล่าสุด</h2><ul className="divide-y divide-line">{d.jobs.map(j => <li key={j.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><span>{NAME[j.kind] ?? j.kind}<span className="block text-label text-muted">{dateTimeTh(j.run_at)}</span></span><StatusBadge status={j.status} labels={JOB_STATUS_TH} /></li>)}</ul></Card>
-        <Card ops><h2 className="mb-2 text-[1.1875rem] font-semibold">ข้อความล่าสุด</h2><ul className="divide-y divide-line">{d.out.map(m => <li key={m.id} className="py-2"><p className="line-clamp-3 whitespace-pre-line">{m.body}</p><p className="mt-1 flex flex-wrap items-center gap-2 text-label text-muted"><Badge tone="info">{m.channel === 'in_app' ? 'ในแอป' : 'LINE ผู้ดูแล'}</Badge><StatusBadge status={m.status} labels={JOB_STATUS_TH} />{m.last_error}</p></li>)}</ul></Card>
+        <Card ops><h2 className="mb-2 text-[1.1875rem] font-semibold">ข้อความล่าสุด</h2><ul className="divide-y divide-line">{d.out.map(m => <li key={m.id} className="py-2"><p className="line-clamp-3 whitespace-pre-line">{m.body}</p><p className="mt-1 flex flex-wrap items-center gap-2 text-label text-muted"><Badge tone="info">{m.channel === 'in_app' ? 'ในแอป' : m.channel === 'line_store' ? 'LINE ร้าน' : 'LINE ผู้ดูแล'}</Badge><StatusBadge status={m.status} labels={JOB_STATUS_TH} />{m.last_error}</p></li>)}</ul></Card>
       </div>
     </>
   )

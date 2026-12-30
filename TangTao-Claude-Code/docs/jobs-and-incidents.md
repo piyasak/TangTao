@@ -11,6 +11,8 @@ One scheduler calls `/api/jobs/tick` every minute. Each tick applies time rules 
 | 10:00 and 18:00 | Remind the founder on LINE about deposits that have waited 2 hours or more. One message lists them all; none is sent if nothing is waiting. A round missed by more than 2 hours is skipped, so nothing arrives at night |
 | 22:30 | Close store statements |
 
+A store that connected LINE gets one message when an order is paid and one more after 5 minutes without an answer. Both are dropped if the order has moved on, and both stop with the automatic-message switch. The first is sent with the payment; the second needs the scheduler.
+
 After downtime the next tick catches up on the last 7 days, once per job per scheduled time. A failure retries after 1, 5 and 15 minutes. The fourth failure makes it dead and opens a case.
 
 ## Replaying a dead job
