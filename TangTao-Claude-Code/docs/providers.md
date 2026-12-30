@@ -35,7 +35,7 @@ Customer and founder use two separate channels, under the same provider so that 
 | Topic | Status |
 |---|---|
 | [Function calling](https://docs.grok.com/developers/tools/function-calling) on the Responses API | Documented; the adapter is tested against a stub shaped like that API |
-| [Request and response schema](https://docs.grok.com/developers/rest-api-reference/inference/responses) | Compared with the reference; not called for real. The documented address is now `api.grok.com`, so the adapter uses it |
+| [Request and response schema](https://docs.grok.com/developers/rest-api-reference/inference/responses) | Compared with the reference; a real question with four tool calls worked on staging with `grok-4.7`, 30 December 2026, for about 0.016 USD. When a call fails, the server log has the reason. The documented address is now `api.grok.com`, so the adapter uses it |
 | Daily cap | `max_output_tokens` does not limit reasoning or tool-call tokens. Each call sets aside 8,000 output tokens and is then charged at real usage, or at xAI's reported cost if higher. One unusually long answer can pass the cap; the next call is refused. **Set a spending limit at xAI too** |
 | Model and price | Not guessed. You set `GROK_MODEL` and both prices; without prices the daily cap cannot work, so it stays off |
 | Data | Requests ask for no storage and carry order codes and totals, never names, phones or addresses. Check xAI's retention terms |

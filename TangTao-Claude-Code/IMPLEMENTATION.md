@@ -30,7 +30,8 @@ Last checked: 28 December 2026, Node 22.24, Postgres 16, Chromium. **All provide
 | Migrations on Supabase `tangtao-staging` | Stored SQL identical to the repository; row security on 47 of 47 tables; ledger, audit and role checks held in a rolled-back test |
 | The app running against Supabase on Render | Founder sign-in works; photo upload not tried |
 | LINE on staging | Customer sign-in, founder message and reply worked with real accounts |
-| Real Stripe, xAI | **Blocked**: no credentials; not attempted |
+| Grok on staging | Answered a real question with `grok-4.7` and read-only tools; proposals not tried |
+| Real Stripe | **Blocked**: no credentials; not attempted |
 
 ## Acceptance
 

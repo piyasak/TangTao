@@ -84,6 +84,8 @@ export async function opsChat(db: Db, founder: Actor, input: z.infer<typeof chat
     } catch (e) {
       if (e instanceof AppError) throw e
       fallbackReason = 'Grok ไม่ตอบสนอง'
+      // Server log only, and never the content: our own status message, or just the kind of error.
+      console.error('grok call failed:', e instanceof Error ? (e.message.startsWith('xAI returned HTTP') ? e.message : e.name) : 'unknown')
     }
   }
   if (fallbackReason) {
