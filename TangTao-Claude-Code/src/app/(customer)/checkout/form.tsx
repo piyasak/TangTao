@@ -18,8 +18,9 @@ interface Extra { id: string; name: string; price: number; section: Section; pho
 interface Alternative { slotId: string; at: string; label: string }
 interface Contact { name: string; phone: string; address: string; note: string; pin: Pin | null }
 
-export function CheckoutForm({ initial, extras, modes, addons, slots, saved, draftKey, shop, lendStove }: {
-  initial: { branchId: string; menuId: string; slotId: string; people: number; stove: boolean; mode: 'delivery' | 'pickup' }; extras: Record<string, number>; modes: { delivery: boolean; pickup: boolean }
+const LINK = 'shrink-0 font-semibold text-herb underline underline-offset-4'
+export function CheckoutForm({ initial, menuName, near, extras, modes, addons, slots, saved, draftKey, shop, lendStove }: {
+  menuName: string; /** Where this visit's search was measured from: rounded, so only a place to open the map at. */ near: Pin | null; initial: { branchId: string; menuId: string; slotId: string; people: number; stove: boolean; mode: 'delivery' | 'pickup' }; extras: Record<string, number>; modes: { delivery: boolean; pickup: boolean }
   addons: Extra[]; slots: SlotChoice[]; saved: { name: string; phone: string; address: string; pin: Pin | null }; draftKey: string; shop: { pin: Pin | null; center: Pin; radiusM: number }; lendStove: boolean
 }) {
   const router = useRouter()
@@ -27,10 +28,18 @@ export function CheckoutForm({ initial, extras, modes, addons, slots, saved, dra
   const [extra, setExtra] = useState(extras)
   const [contact, setContact] = useState<Contact>({ ...saved, note: '' })
   const [typing, setTyping] = useState({ who: !saved.name || !saved.phone, address: false, note: false })
-  const [picking, setPicking] = useState(false)
+  const [picking, setPicking] = useState<false | 'pin' | 'near'>(false)
+  const [plan, setPlan] = useState(false)
+  // An address used before is shown as one line; a new one keeps its chips.
+  const [spot, setSpot] = useState(!saved.address)
+  const [moved, setMoved] = useState(false)
+  const slot = slots.find(x => x.value === c.slotId)
   const [noMap, setNoMap] = useState(false)
   const DRAFT = `tt-contact:${draftKey}`
   const tooFar = c.mode === 'delivery' && !!contact.pin && !!shop.pin && metresBetween(contact.pin, shop.pin) > shop.radiusM
+  // Last time's address must not be used by accident when they searched from somewhere else today.
+  const gap = near && contact.pin && !moved ? metresBetween(near, contact.pin) : 0
+  const elsewhere = c.mode === 'delivery' && gap > 500 ? gap : null
   const [quote, setQuote] = useState<Quote | null>(null)
   const [error, setError] = useState<ApiError | null>(null)
   const [change, setChange] = useState<number | null>(null)
@@ -53,7 +62,7 @@ export function CheckoutForm({ initial, extras, modes, addons, slots, saved, dra
 
   const submit = async () => {
     if (!quote || submitting.current) return
-    if (c.mode === 'delivery' && !contact.pin && !contact.address) { setPicking(true); return }
+    if (c.mode === 'delivery' && !contact.pin && !contact.address) { setPicking('near'); return }
     submitting.current = true; setPending(true); setError(null)
     // The key belongs to the quote: retrying after a lost connection returns the same order.
     const r = await api<{ orderId: string }>('/api/orders', { quoteId: quote.quoteId, contact: { name: contact.name, phone: contact.phone.replace(/\D/g, ''), ...(c.mode === 'delivery' ? { ...(contact.address ? { address: contact.address } : {}), ...(contact.pin ? { pin: contact.pin } : {}) } : {}), ...(contact.note ? { note: contact.note } : {}) } }, { 'idempotency-key': `order-${quote.quoteId}` })
@@ -71,35 +80,48 @@ export function CheckoutForm({ initial, extras, modes, addons, slots, saved, dra
   const alternatives = (error?.detail as { alternatives?: Alternative[] } | undefined)?.alternatives ?? []
   return (
     <form className="space-y-4" onSubmit={e => { e.preventDefault(); void submit() }}>
-      <Card className="space-y-4">
-        <SlotPicker slots={slots} value={c.slotId} onChange={slotId => setC({ ...c, slotId })} />
-        {!slots.some(x => x.value === c.slotId) && <Notice tone="warn">รอบเดิมปิดแล้ว เลือกวันใหม่ได้เลย</Notice>}
-        <Choice legend="วิธีรับอาหาร" name="mode" value={c.mode} onChange={m => setC({ ...c, mode: m as typeof c.mode })} options={[['delivery', 'ส่งที่บ้าน', !modes.delivery], ['pickup', 'รับเอง', !modes.pickup]]} />
-        {lendStove && <label className="flex min-h-12 items-center gap-3"><input type="checkbox" className="size-6 accent-chili" checked={c.stove} onChange={e => setC({ ...c, stove: e.target.checked })} />ยืมเตา 1 ชุด</label>}
+      <Card className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2"><h2 className="min-w-0 text-[1.1875rem] font-semibold">{menuName}</h2>
+          <div className="flex items-center gap-2"><Button aria-label="ลดจำนวนคน" disabled={c.people <= 1} onClick={() => setC({ ...c, people: c.people - 1 })}><Minus aria-hidden className="size-5" /></Button><output className="tnum min-w-12 text-center font-semibold">{c.people} คน</output><Button aria-label="เพิ่มจำนวนคน" disabled={c.people >= 12} onClick={() => setC({ ...c, people: c.people + 1 })}><Plus aria-hidden className="size-5" /></Button></div></div>
+        {slot && <button type="button" aria-expanded={plan} onClick={() => setPlan(!plan)} className="flex min-h-12 w-full items-center justify-between gap-3 text-left"><span className="min-w-0">{[c.mode === 'delivery' ? 'ส่งที่บ้าน' : 'รับเอง', `${slot.day} ${slot.time}`, lendStove && c.stove && 'ยืมเตา'].filter(Boolean).join(' · ')}</span><span className={LINK}>{plan ? 'ย่อ' : 'เปลี่ยนเวลา'}</span></button>}
+        {!slot && <Notice tone="warn">รอบเดิมปิดแล้ว เลือกวันใหม่ได้เลย</Notice>}
+        {(plan || !slot) && <div className="space-y-4">
+          <SlotPicker slots={slots} value={c.slotId} onChange={slotId => setC({ ...c, slotId })} />
+          <Choice legend="วิธีรับอาหาร" name="mode" value={c.mode} onChange={m => setC({ ...c, mode: m as typeof c.mode })} options={[['delivery', 'ส่งที่บ้าน', !modes.delivery], ['pickup', 'รับเอง', !modes.pickup]]} />
+          {lendStove && <label className="flex min-h-12 items-center gap-3"><input type="checkbox" className="size-6 accent-chili" checked={c.stove} onChange={e => setC({ ...c, stove: e.target.checked })} />ยืมเตา 1 ชุด</label>}
+        </div>}
       </Card>
-      {addons.length > 0 && <ALaCarte items={addons} value={extra} onChange={setExtra} />}
 
       {c.mode === 'delivery' && <Card className="space-y-3">
         <h2 className="text-[1.1875rem] font-semibold">ส่งที่ไหน</h2>
-        {contact.pin && <MapPreview pin={contact.pin} label="จุดส่งที่เลือก" onMove={() => setPicking(true)}><Notice tone="good" title="เลือกจุดส่งแล้ว">แผนที่โหลดไม่ขึ้น แต่จุดส่งยังอยู่</Notice></MapPreview>}
+        {contact.pin && <MapPreview pin={contact.pin} label="จุดส่งที่เลือก" onMove={() => setPicking('pin')} className="h-32"><Notice tone="good" title="เลือกจุดส่งแล้ว">แผนที่โหลดไม่ขึ้น แต่จุดส่งยังอยู่</Notice></MapPreview>}
+        {elsewhere !== null && <Notice tone="warn" title="ส่งที่เดิมใช่ไหม">จุดนี้ห่างจากที่คุณเลือกไว้ตอนหาร้าน {kmTh(elsewhere)}<Button full className="mt-2" onClick={() => setPicking('near')}>ส่งแถวที่เลือกไว้แทน</Button></Notice>}
         {noMap && !contact.pin ? <Notice tone="warn" title="แผนที่โหลดไม่ขึ้น">พิมพ์ที่อยู่แทนได้ในช่องด้านล่าง</Notice>
-          : <Button tone={contact.pin ? 'plain' : 'herb'} full onClick={() => setPicking(true)}><MapPin aria-hidden className="size-5" />{contact.pin ? 'เปลี่ยนจุดส่ง' : 'ปักหมุดจุดส่งบนแผนที่'}</Button>}
+          : <Button tone={contact.pin ? 'plain' : 'herb'} full onClick={() => setPicking(contact.pin ? 'pin' : 'near')}><MapPin aria-hidden className="size-5" />{contact.pin ? 'เปลี่ยนจุดส่ง' : 'ปักหมุดจุดส่งบนแผนที่'}</Button>}
         {tooFar && <Notice tone="bad" title="จุดส่งไกลเกินไป">ร้านนี้ส่งไม่เกิน {kmTh(shop.radiusM)} เลือกจุดใหม่หรือรับเอง</Notice>}
-        <PhraseChips legend="ให้ไรเดอร์วางหรือรอตรงไหน (ไม่บังคับ)" phrases={['หน้าบ้าน', 'ป้อมยาม', 'ล็อบบี้คอนโด', 'ปากซอย']} value={contact.address} onChange={address => edit({ address })} />
-        {typing.address || (noMap && !contact.pin) ? <Field label="ที่อยู่หรือจุดสังเกต"><textarea className={inputStyle} rows={2} autoComplete="street-address" required={!contact.pin} maxLength={400} value={contact.address} onChange={e => edit({ address: e.target.value })} /></Field>
-          : <Button tone="quiet" className="-ml-4 underline underline-offset-4" onClick={() => setTyping({ ...typing, address: true })}>{contact.address ? 'แก้ข้อความที่อยู่' : 'เพิ่มบ้านเลขที่หรือเลขห้อง'}</Button>}
-        {contact.address && !typing.address && <p className="text-label text-muted">{contact.address}</p>}
+        {spot ? <><PhraseChips legend="ให้ไรเดอร์วางหรือรอตรงไหน (ไม่บังคับ)" phrases={['หน้าบ้าน', 'ป้อมยาม', 'ล็อบบี้คอนโด', 'ปากซอย']} value={contact.address} onChange={address => edit({ address })} />
+          {typing.address || (noMap && !contact.pin) ? <Field label="ที่อยู่หรือจุดสังเกต"><textarea className={inputStyle} rows={2} autoComplete="street-address" required={!contact.pin} maxLength={400} value={contact.address} onChange={e => edit({ address: e.target.value })} /></Field>
+            : <Button tone="quiet" className="-ml-4 underline underline-offset-4" onClick={() => setTyping({ ...typing, address: true })}>{contact.address ? 'แก้ข้อความที่อยู่' : 'เพิ่มบ้านเลขที่หรือเลขห้อง'}</Button>}
+          {contact.address && !typing.address && <p className="text-label text-muted">{contact.address}</p>}</>
+          : <div className="flex items-center justify-between gap-3"><p className="min-w-0">{contact.address}</p><Button aria-label="แก้ไข ที่อยู่" onClick={() => setSpot(true)}>แก้ไข</Button></div>}
       </Card>}
       <Card className="space-y-3">
         <h2 className="text-[1.1875rem] font-semibold">{c.mode === 'delivery' ? 'ส่งให้ใคร' : 'ใครมารับ'}</h2>
         {typing.who ? <>
           <Field label="ชื่อผู้รับ"><input className={inputStyle} autoComplete="name" required maxLength={80} value={contact.name} onChange={e => edit({ name: e.target.value })} /></Field>
           <Field label="เบอร์โทร" hint="กรอกครั้งเดียว ครั้งหน้าจำให้ ใช้ติดต่อเรื่องออเดอร์เท่านั้น"><input className={inputStyle} type="tel" autoComplete="tel" inputMode="tel" required pattern="0[\d\-\s]{8,12}" value={contact.phone} onChange={e => edit({ phone: e.target.value })} /></Field>
-        </> : <div className="flex items-center justify-between gap-3"><p><b className="block font-semibold">{contact.name}</b><span className="tnum text-muted">{contact.phone}</span></p><Button onClick={() => setTyping({ ...typing, who: true })}>แก้ไข</Button></div>}
-        <PhraseChips legend="บอกร้านเพิ่ม (ไม่บังคับ)" phrases={['โทรเมื่อถึง', 'ไม่ต้องกดกริ่ง', 'ขอตะเกียบเพิ่ม']} value={contact.note} onChange={note => edit({ note })} />
-        {typing.note ? <Field label="ข้อความถึงร้าน"><input className={inputStyle} maxLength={300} value={contact.note} onChange={e => edit({ note: e.target.value })} /></Field> : <Button tone="quiet" className="-ml-4 underline underline-offset-4" onClick={() => setTyping({ ...typing, note: true })}>พิมพ์ข้อความเอง</Button>}
+        </> : <div className="flex items-center justify-between gap-3"><p><b className="block font-semibold">{contact.name}</b><span className="tnum text-muted">{contact.phone}</span></p><Button aria-label="แก้ไข ผู้รับ" onClick={() => setTyping({ ...typing, who: true })}>แก้ไข</Button></div>}
+        {typing.note || contact.note ? <><PhraseChips legend="บอกร้านเพิ่ม (ไม่บังคับ)" phrases={['โทรเมื่อถึง', 'ไม่ต้องกดกริ่ง', 'ขอตะเกียบเพิ่ม']} value={contact.note} onChange={note => { setTyping({ ...typing, note: true }); edit({ note }) }} />
+          <Field label="ข้อความถึงร้าน"><input className={inputStyle} maxLength={300} value={contact.note} onChange={e => { setTyping({ ...typing, note: true }); edit({ note: e.target.value }) }} /></Field></>
+          : <Button tone="quiet" className="-ml-4 underline underline-offset-4" onClick={() => setTyping({ ...typing, note: true })}>บอกร้านเพิ่ม (ไม่บังคับ)</Button>}
       </Card>
-      <PinPicker open={picking} onOpenChange={setPicking} value={contact.pin} start={shop.pin ?? shop.center} shop={shop.pin} radiusM={shop.radiusM} title="ปักหมุดจุดส่ง" confirm="ส่งตรงนี้" onPick={pin => edit({ pin })} onFail={() => setNoMap(true)} />
+      {addons.length > 0 && <ALaCarte items={addons} value={extra} onChange={setExtra} />}
+      <PinPicker open={!!picking} onOpenChange={o => { if (!o) setPicking(false) }} value={picking === 'near' ? null : contact.pin} start={near ?? shop.pin ?? shop.center} startZoom={near ? 16 : undefined} shop={shop.pin} radiusM={shop.radiusM} title="ปักหมุดจุดส่ง" confirm="ส่งตรงนี้" onPick={pin => {
+        // The old house number belongs to the old place.
+        const away = contact.pin && contact.address && metresBetween(pin, contact.pin) > 200
+        if (away) setSpot(true)
+        setMoved(true); edit(away ? { pin, address: '' } : { pin })
+      }} onFail={() => setNoMap(true)} />
 
       <Card>
         <h2 className="text-[1.1875rem] font-semibold">ยอดที่ต้องจ่าย</h2>
@@ -115,20 +137,17 @@ export function CheckoutForm({ initial, extras, modes, addons, slots, saved, dra
     </form>
   )
 }
-/** Items sold one by one. A long menu folds into its sections; a section with something chosen stays open. */
+/** Items sold one by one, one section at a time, so the page stays short however long the menu is. */
 function ALaCarte({ items, value, onChange }: { items: Extra[]; value: Record<string, number>; onChange: (v: Record<string, number>) => void }) {
-  const long = items.length > 8
+  const chosen = (k: Section) => items.filter(a => a.section === k).reduce((t, a) => t + (value[a.id] ?? 0), 0)
+  const sections = SECTIONS.filter(k => items.some(a => a.section === k))
+  const [open, setOpen] = useState<Section>(sections.find(k => chosen(k) > 0) ?? sections[0]!)
   const row = (a: Extra) => { const q = value[a.id] ?? 0; return <li key={a.id} className="flex items-center justify-between gap-2 py-1.5"><span className="flex min-w-0 items-center gap-3">{a.photo && <MenuPhoto small photo={a.photo} name={a.name} />}<span className="min-w-0">{a.name}<span className="block text-label text-muted"><Money satang={a.price} /></span></span></span><div className="flex shrink-0 items-center gap-2">{q > 0 && <><Button aria-label={`ลด ${a.name}`} onClick={() => onChange({ ...value, [a.id]: q - 1 })}><Minus aria-hidden className="size-5" /></Button><output className="tnum min-w-6 text-center font-semibold">{q}</output></>}<Button aria-label={`เพิ่ม ${a.name}`} disabled={q >= 20} onClick={() => onChange({ ...value, [a.id]: q + 1 })}><Plus aria-hidden className="size-5" /></Button></div></li> }
   return (
     <Card>
-      <h2 className="text-[1.1875rem] font-semibold">สั่งแยกเพิ่ม (à la carte)</h2><p className="text-label text-muted">ไม่บังคับ คิดราคาต่อชิ้น</p>
-      {SECTIONS.map(k => {
-        const mine = items.filter(a => a.section === k), n = mine.reduce((t, a) => t + (value[a.id] ?? 0), 0)
-        if (!mine.length) return null
-        const list = <ul>{mine.map(row)}</ul>
-        return long ? <details key={k} open={n > 0 || undefined} className="border-t border-line first-of-type:mt-2"><summary className="flex min-h-12 items-center justify-between font-semibold">{SECTION_TH[k]}<span className="text-label text-muted">{n ? `เลือก ${n}` : `${mine.length} อย่าง`}</span></summary>{list}</details>
-          : <section key={k} className="mt-3"><h3 className="text-label font-semibold text-muted">{SECTION_TH[k]}</h3>{list}</section>
-      })}
+      <h2 className="text-[1.1875rem] font-semibold">สั่งแยกเพิ่ม (à la carte)</h2><p className="mb-2 text-label text-muted">ไม่บังคับ คิดราคาต่อชิ้น</p>
+      {sections.length > 1 && <Choice row legend="หมวด" name="section" value={open} onChange={k => setOpen(k as Section)} options={sections.map((k): [string, string] => { const n = chosen(k); return [k, n ? `${SECTION_TH[k]} (${n})` : SECTION_TH[k]] })} />}
+      <ul className="mt-2">{items.filter(a => a.section === open).map(row)}</ul>
     </Card>
   )
 }

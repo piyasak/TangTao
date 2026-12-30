@@ -4,7 +4,7 @@ test.use({ viewport: { width: 390, height: 844 } })
 
 test('a new order rings, shows what to cook on the card, and goes quiet once accepted', async ({ page, context }) => {
   await login(page, 'customer'); await buy(page, 'หมูกระทะชุดพร้อมล้อมวง', { stove: false })
-  await page.getByText('โทรเมื่อถึง', { exact: true }).click()
+  await page.getByRole('button', { name: 'บอกร้านเพิ่ม (ไม่บังคับ)' }).click(); await page.getByText('โทรเมื่อถึง', { exact: true }).click()
   await page.locator('form').getByRole('button', { name: /ยืนยันและไปชำระ/ }).click(); await pay(page)
   await expect(page.getByText('รอร้านรับออเดอร์').first()).toBeVisible()
   const code = (await page.locator('main').innerText()).match(/TT\d+/)![0]
