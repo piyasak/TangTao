@@ -60,6 +60,7 @@ async function applyEvent(tx: Tx, e: PaymentEvent, now: Date): Promise<string> {
 
   const ref = e.object.paymentId ? await tx.maybe<{ order_id: string }>('select order_id from payments where id::text = $1', [e.object.paymentId]) : null
   if (!ref) {
+    if (failed) return 'ignored_unmatched' // no money arrived, so there is nothing to look for
     await openTicket(tx, { kind: 'unmatched_payment', severity: 1, title: 'มีเงินเข้าที่ไม่ตรงกับออเดอร์ใด', dedupeKey: `unmatched:${e.id}`, detail: { eventId: e.id, amount: e.object.amount }, at: now })
     return 'unmatched'
   }

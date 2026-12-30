@@ -114,6 +114,10 @@ describe('T04 payment webhooks', () => {
     expect(await one('select o.status, p.status as pay from orders o join payments p on p.order_id = o.id where o.id = $1', [o.orderId])).toEqual({ status: 'awaiting_store', pay: 'paid' })
     expect(await count('journal_entries where order_id = $1', [o.orderId])).toBe(1)
   })
+  it('a failed payment that belongs to no order opens no case; money that does, opens one', async () => {
+    const send = async (type: 'payment_intent.payment_failed' | 'checkout.session.completed', n: string) => { const { body, signature } = signFixture(checkoutFixture({ paymentId: 'nobody', amount: 2000, account: 'acct_mock_krua-lomwong', eventId: `evt_stray_${n}`, type })); await ingestPaymentWebhook(db, body, signature); await runWorker(db); return count('tickets where dedupe_key = $1', [`unmatched:evt_stray_${n}`]) }
+    expect(await send('payment_intent.payment_failed', 'a')).toBe(0); expect(await send('checkout.session.completed', 'b')).toBe(1)
+  })
   it('two workers processing the same event at once still post one entry', async () => {
     const o = await placeOrder(db, { stove: false })
     const p = await one('select p.id, amount_satang from payments p where order_id = $1', [o.orderId])
