@@ -17,3 +17,5 @@ export const timeTh = (d: Date | string) => T.format(new Date(d)).replace(':', '
 export const dateTh = (d: Date | string) => D.format(new Date(d))
 export const dateTimeTh = (d: Date | string) => `${dateTh(d)} ${timeTh(d)}`
 export const fullDateTh = (d: Date | string) => F.format(new Date(d))
+/** "วันนี้" and "พรุ่งนี้" read faster than a date. */
+export const dayTh = (d: Date | string, now: Date) => { const day = bangkokDate(new Date(d)); return day === bangkokDate(now) ? 'วันนี้' : day === shiftDate(bangkokDate(now), 1) ? 'พรุ่งนี้' : new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(d)) }

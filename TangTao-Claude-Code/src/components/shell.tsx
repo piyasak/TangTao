@@ -36,15 +36,15 @@ export function DemoBar({ now, name }: { now: string; name: string | null }) {
   )
 }
 
-/** Refetches server data while something can still change, and when the tab comes back. */
-export function AutoRefresh({ seconds = 10 }: { seconds?: number }) {
+/** Refetches server data while something can still change, and when the tab comes back. `behind` keeps going while another tab is in front. */
+export function AutoRefresh({ seconds = 10, behind = false }: { seconds?: number; behind?: boolean }) {
   const router = useRouter()
   useEffect(() => {
-    const go = () => { if (document.visibilityState === 'visible' && navigator.onLine) router.refresh() }
+    const go = () => { if ((behind || document.visibilityState === 'visible') && navigator.onLine) router.refresh() }
     const t = setInterval(go, seconds * 1000)
     document.addEventListener('visibilitychange', go)
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', go) }
-  }, [router, seconds])
+  }, [router, seconds, behind])
   return null
 }
 export function LogoutButton() {

@@ -38,10 +38,10 @@ export const Money = ({ satang, className }: { satang: number; className?: strin
 export function Row({ label, children, strong }: { label: ReactNode; children: ReactNode; strong?: boolean }) {
   return <div className={cn('flex items-baseline justify-between gap-4 py-1', strong && 'font-semibold')}><dt className={strong ? '' : 'text-muted'}>{label}</dt><dd className="text-right">{children}</dd></div>
 }
-export function Bill({ b, stove, setName }: { b: { diners: number; foodSatang: number; discountSatang?: number; deliverySatang: number; depositSatang: number; mealSatang: number; perPersonSatang: number; totalSatang: number }; stove: boolean; setName?: string }) {
+export function Bill({ b, stove, lines }: { b: { diners: number; foodSatang: number; discountSatang?: number; deliverySatang: number; depositSatang: number; mealSatang: number; perPersonSatang: number; totalSatang: number }; stove: boolean; lines?: { name: string; kind: string; qty: number; unitSatang: number }[] }) {
   return (
     <dl>
-      <Row label={setName ? `${setName} · ${b.diners} คน` : `ค่าอาหาร ${b.diners} คน`}><Money satang={b.foodSatang} /></Row>
+      {lines && !b.discountSatang ? [...lines].sort((x, y) => Number(y.kind === 'set') - Number(x.kind === 'set')).map(l => <Row key={l.name} label={l.kind === 'set' ? `${l.name} · ${l.qty} คน` : `${l.name} × ${l.qty}`}><Money satang={l.qty * l.unitSatang} /></Row>) : <Row label={`ค่าอาหาร ${b.diners} คน`}><Money satang={b.foodSatang} /></Row>}
       <Row label="ค่าส่ง"><Money satang={b.deliverySatang} /></Row>
       <Row label="เฉลี่ยต่อคน (ไม่รวมมัดจำ)"><Money satang={b.perPersonSatang} /></Row>
       <Row label={stove ? 'มัดจำเตา · ได้คืนหลังตรวจรับ' : 'ใช้เตาของตัวเอง'}><Money satang={b.depositSatang} /></Row>

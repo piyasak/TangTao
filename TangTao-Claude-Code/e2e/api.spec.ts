@@ -43,7 +43,7 @@ test('webhooks and scheduled endpoints need their secret', async ({ request }) =
 })
 test('POST /api/quotes and /api/orders follow the contract and never trust a client price', async ({ page }) => {
   await login(page, 'customer'); await page.goto('/shop')
-  const slotId = await page.getByLabel('รอบเวลา').inputValue()
+  const slotId = new URL(page.url()).searchParams.get('slot')!
   const href = new URL((await page.getByRole('link', { name: 'เลือกชุดนี้' }).first().getAttribute('href'))!, ORIGIN)
   const slot = href.searchParams.get('slot') ?? slotId
   const quote = { branchId: href.searchParams.get('branch'), slotId: slot, items: [{ menuId: href.searchParams.get('menu'), qty: 4 }], stove: false, fulfillment: 'delivery' }

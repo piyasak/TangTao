@@ -16,9 +16,10 @@ All JSON. Money is integer satang. Unknown fields are rejected. Browser calls ne
 | Method and path | Body | Notes |
 |---|---|---|
 | POST `/api/quotes` | `branchId, slotId, items[{menuId, qty}], stove, fulfillment` | Returns `quoteId, breakdown, snapshot, expiresAt`. Prices come from the database |
-| POST `/api/orders` | `quoteId, contact{name, phone, address?, note?}` + `Idempotency-Key` header | Returns `orderId, code, holdUntil`. 409 carries other rounds |
+| POST `/api/orders` | `quoteId, contact{name, phone, pin{lat, lng}?, address?, note?}` + `Idempotency-Key` header | Returns `orderId, code, holdUntil`. 409 carries other rounds. Delivery needs a pin or an address; a pin must be inside the store's range |
 | POST `/api/orders/[id]/pay` | `{}` | Returns the checkout URL |
 | POST `/api/orders/[id]/transition` | `version, action, reason?` | Customer: `cancel`. Store: `accept, prepare, ready, deliver, reject` |
+| POST `/api/orders/[id]/dispatch` | `carrier, trackingUrl?` | Store, after accepting and before handing over. `own, lalamove, grab, lineman, skootar, other`. Records the choice; books nothing |
 | POST `/api/orders/[id]/issues` | `kind, message` | `food_unsafe` alerts the founder at once |
 | POST `/api/orders/[id]/return` | `action` = `schedule{at}` (customer), `receive`, `inspect{condition, notes}`, `clean` (store) | Inspection needs evidence |
 | POST `/api/orders/[id]/evidence` | Raw JPEG, PNG or WebP, 5 MB max | Store, during inspection |
@@ -29,7 +30,7 @@ All JSON. Money is integer satang. Unknown fields are rejected. Browser calls ne
 
 | Method and path | Body |
 |---|---|
-| POST `/api/merchant/[branchId]/config` | `action` = `profile`, `menu`, `slot`, `stove`, `open`, `submit` |
+| POST `/api/merchant/[branchId]/config` | `action` = `profile`, `menu` (`kind` `set` or `addon`; à la carte takes `section`), `slot` (one round), `slots` (`dates[], times[], capacity`; existing rounds are skipped), `stove`, `open`, `submit` |
 | POST `/api/agency/followups` | `merchantId, draft, outcome?`. Records only, sends nothing |
 | POST `/api/affiliate/links` | `menuId` |
 

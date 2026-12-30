@@ -43,8 +43,9 @@ test('T10 from order to closed return, across customer and store, surviving a re
 
   await login(page, 'merchant'); await page.goto('/merchant')
   const card = page.locator(`[data-order=${code}]`)
-  for (const [now, then] of [['รับออเดอร์', 'เริ่มเตรียม'], ['เริ่มเตรียม', 'เตรียมเสร็จแล้ว'], ['เตรียมเสร็จแล้ว', 'ยืนยันส่งมอบ'], ['ยืนยันส่งมอบ', 'บันทึกว่ารับเตาคืนแล้ว'], ['บันทึกว่ารับเตาคืนแล้ว', 'ตรวจสภาพเตา']] as const) {
+  for (const [now, then] of [['รับออเดอร์', 'เริ่มเตรียม'], ['เริ่มเตรียม', 'เตรียมเสร็จแล้ว'], ['เตรียมเสร็จแล้ว', 'เลือกวิธีส่ง'], ['เลือกวิธีส่ง', 'ยืนยันส่งมอบ'], ['ยืนยันส่งมอบ', 'บันทึกว่ารับเตาคืนแล้ว'], ['บันทึกว่ารับเตาคืนแล้ว', 'ตรวจสภาพเตา']] as const) {
     await card.getByRole('button', { name: now, exact: true }).click()
+    if (now === 'เลือกวิธีส่ง') await page.getByRole('dialog').getByRole('button', { name: 'ร้านส่งเอง' }).click()
     await expect(card.getByRole('button', { name: then, exact: true })).toBeVisible()
   }
   await card.getByRole('button', { name: 'ตรวจสภาพเตา' }).click()
@@ -123,9 +124,9 @@ test('founder clears the ฿300 mismatch, then approves the statement that was h
 })
 test('a new store sets itself up, the founder asks for a change, then approves, and it appears in the shop', async ({ page }) => {
   await login(page, 'merchant3'); await page.goto('/merchant/setup')
-  await page.getByRole('button', { name: 'เพิ่มเมนู' }).click()
-  await page.getByLabel('ชื่อเมนู').fill('หมูกระทะเตาเล็ก'); await page.getByLabel('ราคา (บาท)').fill('149'); await page.getByRole('button', { name: 'บันทึกเมนู' }).click()
-  await expect(page.getByText('หมูกระทะเตาเล็ก')).toBeVisible()
+  await page.getByRole('button', { name: 'เพิ่มชุด' }).click()
+  await page.getByLabel('ชื่อเมนู').fill('หมูกระทะเตาเล็ก'); await page.getByLabel('ราคาต่อคน (บาท)').fill('149'); await page.getByRole('button', { name: 'บันทึกเมนู' }).click()
+  await expect(page.getByRole('button', { name: 'แก้ไข หมูกระทะเตาเล็ก' })).toBeVisible()
   await page.getByRole('button', { name: 'เพิ่มรอบ' }).click()
   await page.getByRole('button', { name: 'ส่งให้ผู้ดูแลตรวจ' }).click()
   await expect(page.getByRole('button', { name: 'ส่งให้ผู้ดูแลตรวจ' })).toHaveCount(0)
@@ -213,9 +214,8 @@ test('store rejects a paid order; the customer sees why and the founder approves
   await expect(page.getByText('รอร้านรับออเดอร์').first()).toBeVisible()
   const url = page.url(), code = (await page.locator('main').innerText()).match(/TT\d+/)![0]
   await login(page, 'merchant'); await page.goto('/merchant')
-  await page.locator(`[data-order=${code}]`).getByRole('button', { name: 'ดูรายละเอียด' }).click()
-  await page.getByRole('button', { name: 'ปฏิเสธออเดอร์' }).click()
-  await page.getByLabel('เหตุผล').fill('วัตถุดิบหมด'); await page.getByRole('button', { name: 'ปฏิเสธและเปิดคำขอคืนเงิน' }).click()
+  await page.locator(`[data-order=${code}]`).getByRole('button', { name: 'ปฏิเสธออเดอร์' }).click()
+  await page.getByRole('button', { name: 'วัตถุดิบหมด' }).click(); await page.getByRole('button', { name: 'ปฏิเสธและเปิดคำขอคืนเงิน' }).click()
   await expect(page.locator(`[data-order=${code}]`)).toHaveCount(0)
   await login(page, 'customer'); await page.goto(url); await expect(page.getByText(/วัตถุดิบหมด/).first()).toBeVisible()
   await login(page, 'founder'); await page.goto('/admin'); await page.getByRole('link', { name: new RegExp(code) }).click()

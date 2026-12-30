@@ -1,9 +1,12 @@
-import { Phone } from 'lucide-react'
+import { Phone, Truck } from 'lucide-react'
 import { notFound } from 'next/navigation'
 import { ActionButton } from '@/components/action'
 import { EvidenceList, loadOrder, Timeline } from '@/components/order-parts'
+import { MapPreview } from '@/components/map'
 import { AutoRefresh } from '@/components/shell'
 import { Bill, buttonStyle, Card, Money, Notice, Row, StatusBadge } from '@/components/ui'
+import { carrierTh } from '@/domain/carriers'
+import { mapsLink, pinOf } from '@/domain/geo'
 import { HOLD_STATUS_TH, ORDER_STATUS_TH, PAYMENT_STATUS_TH } from '@/domain/labels'
 import { dateTimeTh, timeTh } from '@/domain/time'
 import { now, pageActor, readAs, uuidOr404 } from '@/server/page'
@@ -16,6 +19,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   const b = await readAs(actor, tx => loadOrder(tx, id))
   if (!b || b.o.customer_id !== actor.id) notFound()
   const { o, payment: p, hold, ret, contact } = b
+  const pin = pinOf(contact)
   const checking = (await searchParams).from === 'payment' && o.status === 'awaiting_payment' && p.status === 'pending'
   const at = await now()
   const live = !['cancelled'].includes(o.status) && !(o.status === 'delivered' && o.closed_at)
@@ -32,6 +36,8 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
       {o.status === 'cancelled' && <Notice tone={p.review_state === 'held' ? 'warn' : 'info'} title={o.cancel_reason}>{p.status === 'refunded' ? 'คืนเงินครบแล้ว' : p.paid_at ? 'รับเงินไว้แล้วและกำลังตรวจเพื่อคืนให้ ไม่ต้องจ่ายซ้ำ' : 'ยังไม่มีการตัดเงิน เลือกรอบใหม่ได้เลย'}</Notice>}
       {o.status === 'awaiting_store' && <Card><p>ร้านมีเวลา 10 นาทีในการรับออเดอร์ ถ้าเกินเวลาผู้ดูแลจะเข้ามาช่วย</p><ActionButton tone="plain" full className="mt-3" url={`/api/orders/${o.id}/transition`} body={{ version: o.version, action: 'cancel' }}>ยกเลิกและขอคืนเงิน</ActionButton></Card>}
 
+      {contact?.carrier && ['accepted', 'preparing', 'ready'].includes(o.status) && <Card className="space-y-3"><h2 className="flex items-center gap-2 text-[1.1875rem] font-semibold"><Truck aria-hidden className="size-5 text-herb" />{contact.carrier === 'own' ? 'ร้านส่งให้เอง' : `ส่งโดย ${carrierTh(contact.carrier)}`}</h2>
+        {contact.tracking_url ? <a className={buttonStyle({ tone: 'herb', full: true })} href={contact.tracking_url} target="_blank" rel="noopener noreferrer">ติดตามไรเดอร์</a> : <p className="text-muted">ถ้ามีปัญหาเรื่องการส่ง โทรหาร้านได้เลย</p>}</Card>}
       {ret && <Card className="space-y-2"><h2 className="text-[1.1875rem] font-semibold">การคืนเตา</h2>
         {ret.status === 'out' && <><p>คืนภายใน <b>{dateTimeTh(ret.scheduled_at ?? ret.due_at)}</b>{ret.scheduled_at ? ' (นัดแล้ว)' : ''}</p>{new Date(ret.scheduled_at ?? ret.due_at) < at && <Notice tone="bad">เลยเวลาคืนแล้ว โทรหาร้านเพื่อนัดคืน</Notice>}<ScheduleReturn orderId={o.id} due={new Date(ret.due_at).toISOString()} /></>}
         {ret.status === 'inspecting' && <p>ร้านรับเตาแล้ว กำลังตรวจสภาพ</p>}
@@ -42,10 +48,10 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
       </Card>}
 
       <Card><h2 className="mb-1 text-[1.1875rem] font-semibold">รายการ</h2>
-        {b.lines.length > 1 && <ul className="mb-2 text-label text-muted">{b.lines.map(l => <li key={l.name}>{l.name} × {l.qty}</li>)}</ul>}
-        <Bill b={o.snapshot.breakdown} stove={o.snapshot.stove} setName={b.lines.length === 1 ? b.lines[0]!.name : undefined} />
-        <dl className="mt-3 border-t border-dashed border-line pt-2"><Row label={o.fulfillment === 'delivery' ? 'ส่งที่บ้าน' : 'รับเอง'}>{dateTimeTh(o.slot_at)}</Row>{contact?.address && <Row label="ที่อยู่">{contact.address}</Row>}
+        <Bill b={o.snapshot.breakdown} stove={o.snapshot.stove} lines={o.snapshot.lines} />
+        <dl className="mt-3 border-t border-dashed border-line pt-2"><Row label={o.fulfillment === 'delivery' ? 'ส่งที่บ้าน' : 'รับเอง'}>{dateTimeTh(o.slot_at)}</Row>{contact?.address && <Row label="จุดสังเกต">{contact.address}</Row>}
           {b.refunds.filter(r => r.status !== 'rejected').map(r => <Row key={r.id} label={r.status === 'succeeded' ? 'คืนแล้ว' : 'กำลังดำเนินการคืน'}><Money satang={r.total_satang} /></Row>)}</dl>
+        {pin && <div className="mt-3 space-y-2"><MapPreview pin={pin} label="จุดส่งของออเดอร์นี้" /><a className={buttonStyle({ full: true })} href={mapsLink(pin)} target="_blank" rel="noopener noreferrer">เปิดจุดส่งใน Google Maps</a></div>}
       </Card>
       <a className={buttonStyle({ full: true })} href={`tel:${o.snapshot.branchPhone}`}><Phone aria-hidden className="size-5" />โทรหาร้าน {o.snapshot.branchPhone}</a>
       {o.paid_at && <IssueForm orderId={o.id} />}

@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { AppError } from '@/domain/errors'
+import { pinInput } from '@/domain/geo'
+import { SECTIONS } from '@/domain/labels'
 import { addMinutes, bangkokDate, bangkokAt, shiftDate } from '@/domain/time'
 import { type Actor, audit, checkVersion, requireBranch, requireRole } from '../core'
 import { clock, type Tx } from '../db'
@@ -8,9 +10,10 @@ import { clock, type Tx } from '../db'
 const baht = z.number().int().min(0).max(10_000_000)
 const text = (max: number) => z.string().trim().min(1).max(max)
 export const merchantConfigInput = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('profile'), version: z.number().int(), name: text(80), phone: z.string().trim().regex(/^0\d{8,9}$/, 'เบอร์โทรไม่ถูกต้อง'), address: text(300), deliveryFeeSatang: baht, depositSatang: baht, deliveryEnabled: z.boolean(), pickupEnabled: z.boolean(), returnTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) }).strict(),
-  z.object({ action: z.literal('menu'), id: z.uuid().optional(), version: z.number().int().optional(), category: z.enum(['grill', 'shabu', 'jaew']), kind: z.enum(['set', 'addon']), name: text(120), description: z.string().trim().max(300).default(''), priceSatang: baht.min(100), gramsPerPerson: z.number().int().min(0).max(3000), active: z.boolean() }).strict(),
+  z.object({ action: z.literal('profile'), version: z.number().int(), name: text(80), phone: z.string().trim().regex(/^0\d{8,9}$/, 'เบอร์โทรไม่ถูกต้อง'), address: text(300), deliveryFeeSatang: baht, depositSatang: baht, deliveryEnabled: z.boolean(), pickupEnabled: z.boolean(), returnTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), pin: pinInput.optional(), deliveryRadiusM: z.number().int().min(500).max(100_000).optional() }).strict(),
+  z.object({ action: z.literal('menu'), id: z.uuid().optional(), version: z.number().int().optional(), category: z.enum(['grill', 'shabu', 'jaew']), kind: z.enum(['set', 'addon']), section: z.enum(SECTIONS).optional(), name: text(120), description: z.string().trim().max(300).default(''), priceSatang: baht.min(100), gramsPerPerson: z.number().int().min(0).max(3000), active: z.boolean() }).strict(),
   z.object({ action: z.literal('slot'), id: z.uuid().optional(), date: z.iso.date().optional(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), capacity: z.number().int().min(0).max(500), active: z.boolean() }).strict(),
+  z.object({ action: z.literal('slots'), dates: z.array(z.iso.date()).min(1).max(14), times: z.array(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)).min(1).max(10), capacity: z.number().int().min(1).max(500) }).strict(),
   z.object({ action: z.literal('stove'), id: z.uuid().optional(), code: text(30).optional(), retired: z.boolean().default(false) }).strict(),
   z.object({ action: z.literal('open'), open: z.boolean(), version: z.number().int() }).strict(),
   z.object({ action: z.literal('submit') }).strict(),
@@ -31,20 +34,20 @@ export async function merchantConfig(tx: Tx, actor: Actor, branchId: string, bod
   requireBranch(actor, branchId)
   const b = await tx.one('select b.*, m.status as merchant_status from branches b join merchants m on m.id = b.merchant_id where b.id = $1 for update of b', [branchId])
   const now = await clock(tx)
-  let id = branchId
+  let id = branchId, added: number | undefined
   if (body.action === 'profile') {
     checkVersion(b.version, body.version)
     if (!body.deliveryEnabled && !body.pickupEnabled) throw new AppError('INVALID', 'เปิดวิธีรับอาหารอย่างน้อยหนึ่งแบบ')
-    await tx.q('update branches set name=$2, phone=$3, address=$4, delivery_fee_satang=$5, deposit_satang=$6, delivery_enabled=$7, pickup_enabled=$8, return_time=$9::time, version=version+1 where id=$1', [branchId, body.name, body.phone, body.address, body.deliveryFeeSatang, body.depositSatang, body.deliveryEnabled, body.pickupEnabled, body.returnTime])
+    await tx.q('update branches set name=$2, phone=$3, address=$4, delivery_fee_satang=$5, deposit_satang=$6, delivery_enabled=$7, pickup_enabled=$8, return_time=$9::time, lat=coalesce($10, lat), lng=coalesce($11, lng), delivery_radius_m=coalesce($12, delivery_radius_m), version=version+1 where id=$1', [branchId, body.name, body.phone, body.address, body.deliveryFeeSatang, body.depositSatang, body.deliveryEnabled, body.pickupEnabled, body.returnTime, body.pin?.lat ?? null, body.pin?.lng ?? null, body.deliveryRadiusM ?? null])
   } else if (body.action === 'menu') {
-    const v = [body.category, body.kind, body.name, body.description, body.priceSatang, body.gramsPerPerson, body.active]
+    const v = [body.category, body.kind, body.name, body.description, body.priceSatang, body.kind === 'set' ? body.gramsPerPerson : 0, body.active, body.kind === 'addon' ? body.section ?? 'other' : null]
     if (body.id) {
       const m = await tx.maybe('select version from menus where id = $1 and branch_id = $2 for update', [body.id, branchId])
       if (!m) throw new AppError('NOT_FOUND', 'ไม่พบเมนู')
       checkVersion(m.version, body.version ?? -1)
-      await tx.q('update menus set category=$2, kind=$3, name=$4, description=$5, price_satang=$6, grams_per_person=$7, active=$8, version=version+1 where id=$1', [body.id, ...v])
+      await tx.q('update menus set category=$2, kind=$3, name=$4, description=$5, price_satang=$6, grams_per_person=$7, active=$8, section=$9, version=version+1 where id=$1', [body.id, ...v])
       id = body.id
-    } else id = (await tx.one<{ id: string }>('insert into menus (branch_id, category, kind, name, description, price_satang, grams_per_person, active) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id', [branchId, ...v])).id
+    } else id = (await tx.one<{ id: string }>('insert into menus (branch_id, category, kind, name, description, price_satang, grams_per_person, active, section) values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id', [branchId, ...v])).id
   } else if (body.action === 'slot') {
     if (body.id) {
       const s = await tx.maybe('select id, capacity, app.slots_left(id, $3) as left from slots where id = $1 and branch_id = $2', [body.id, branchId, now])
@@ -60,6 +63,13 @@ export async function merchantConfig(tx: Tx, actor: Actor, branchId: string, bod
       if (!s) throw new AppError('CONFLICT', 'มีรอบเวลานี้แล้ว')
       id = s.id
     }
+  } else if (body.action === 'slots') {
+    // Rounds that already exist, are too soon or too far ahead are left alone, so repeating the same choice is harmless.
+    const latest = shiftDate(bangkokDate(now), 60)
+    const starts = body.dates.filter(d => d <= latest).flatMap(d => body.times.map(t => bangkokAt(d, t))).filter(at => addMinutes(at, -60) > now)
+    added = 0
+    for (const at of starts) added += (await tx.q('insert into slots (branch_id, starts_at, cutoff_at, capacity, active) values ($1,$2,$3,$4,true) on conflict (branch_id, starts_at) do nothing returning id', [branchId, at, addMinutes(at, -60), body.capacity])).length
+    if (!added) throw new AppError('CONFLICT', 'รอบที่เลือกมีอยู่แล้ว หรือเหลือเวลาไม่ถึง 1 ชั่วโมง')
   } else if (body.action === 'stove') {
     if (body.id) {
       if (await tx.maybe(`select 1 from holds where equipment_id = $1 and status not in ('released','expired')`, [body.id])) throw new AppError('CONFLICT', 'เตานี้มีคิวอยู่ ปิดใช้งานไม่ได้')
@@ -86,7 +96,7 @@ export async function merchantConfig(tx: Tx, actor: Actor, branchId: string, bod
   }
   await tx.q('update merchants set last_active_at = $2 where id = $1', [b.merchant_id, now])
   await audit(tx, { actorId: actor.id, actorType: 'user', action: `store.${body.action}`, targetType: 'branch', targetId: branchId, after: { ...body, id }, at: now })
-  return { id }
+  return { id, ...(added === undefined ? {} : { added }) }
 }
 
 export const followupInput = z.object({ merchantId: z.uuid(), draft: text(1000), outcome: z.string().trim().max(200).optional() }).strict()

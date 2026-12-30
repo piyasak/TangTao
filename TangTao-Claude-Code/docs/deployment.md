@@ -29,7 +29,7 @@ Nothing here has been run. Each step needs your decision. This version accepts t
    insert into memberships (profile_id, role) select id, 'founder' from p;
    ```
 
-   A store needs rows in `merchants`, `branches`, `merchant_payment_accounts` and a `merchant` membership for its branch. Founder LINE is an `auth_identities` row with provider `line_founder`. There is no screen for these yet.
+   A store needs rows in `merchants`, `branches`, `merchant_payment_accounts` and a `merchant` membership for its branch. Founder LINE is an `auth_identities` row with provider `line_founder`. There is no screen for these yet. Give the area and the branch a `lat` and `lng`; the store can move its own pin under “ตั้งร้านและเมนู”.
 4. **Deploy** to a staging address. Check that `/api/health` says `pilot` and that `/demo` is 404.
 5. **Stripe test.** Webhook for connected accounts → `/api/webhooks/stripe`, events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `payment_intent.payment_failed`, `refund.updated`. Pay, refund part, refund all, resend an event, pay after expiry.
 6. **LINE**, then **Grok**, one at a time, each with the stop switch tested.
