@@ -49,12 +49,12 @@ export function MapPreview({ pin, label, className, onMove, children }: { pin: P
 }
 
 /** Tap a spot, drag the pin, or move the map. The map then settles so that the pin is in the middle again. */
-export function PinPicker({ open, onOpenChange, value, start, shop, radiusM, title, confirm, onPick, onFail }: { open: boolean; onOpenChange: (o: boolean) => void; value: Pin | null; start: Pin; shop?: Pin | null; radiusM?: number; title: string; confirm: string; onPick: (p: Pin) => void; onFail: () => void }) {
+export function PinPicker({ open, onOpenChange, value, start, startZoom = 14, shop, radiusM, title, confirm, onPick, onFail }: { open: boolean; onOpenChange: (o: boolean) => void; value: Pin | null; start: Pin; startZoom?: number; shop?: Pin | null; radiusM?: number; title: string; confirm: string; onPick: (p: Pin) => void; onFail: () => void }) {
   return <Sheet open={open} onOpenChange={onOpenChange} title={title} description="แตะจุดที่ต้องการ หรือลากหมุดไปวาง">
-    {open && <Picker value={value} start={start} shop={shop} radiusM={radiusM} confirm={confirm} title={title} onPick={p => { onPick(p); onOpenChange(false) }} onFail={() => { onFail(); onOpenChange(false) }} />}
+    {open && <Picker value={value} start={start} startZoom={startZoom} shop={shop} radiusM={radiusM} confirm={confirm} title={title} onPick={p => { onPick(p); onOpenChange(false) }} onFail={() => { onFail(); onOpenChange(false) }} />}
   </Sheet>
 }
-function Picker({ value, start, shop, radiusM, confirm, title, onPick, onFail }: { value: Pin | null; start: Pin; shop?: Pin | null; radiusM?: number; confirm: string; title: string; onPick: (p: Pin) => void; onFail: () => void }) {
+function Picker({ value, start, startZoom = 14, shop, radiusM, confirm, title, onPick, onFail }: { value: Pin | null; start: Pin; startZoom?: number; shop?: Pin | null; radiusM?: number; confirm: string; title: string; onPick: (p: Pin) => void; onFail: () => void }) {
   const map = useRef<MapLibre | null>(null)
   // Until the map has moved, the pin is only our guess, and a guess must not become someone's address.
   const [at, setAt] = useState<Pin | null>(value)
@@ -92,7 +92,7 @@ function Picker({ value, start, shop, radiusM, confirm, title, onPick, onFail }:
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <Button tone="herb" full disabled={locating} onClick={locate}><Crosshair aria-hidden className="size-5" />{locating ? 'กำลังหาตำแหน่ง' : 'ใช้ตำแหน่งของฉันตอนนี้'}</Button>
       <div className="relative min-h-72 flex-1 overflow-hidden rounded-xl border border-line">
-        <MapCanvas center={value ?? start} zoom={value ? 17 : 14} interactive label={title} onReady={m => { map.current = m; m.doubleClickZoom.disable(); m.on('click', e => place({ lat: e.lngLat.lat, lng: e.lngLat.lng })); show() }} onCenter={p => { setAt(p) }} onFail={onFail} className="absolute! inset-0" />
+        <MapCanvas center={value ?? start} zoom={value ? 17 : startZoom} interactive label={title} onReady={m => { map.current = m; m.doubleClickZoom.disable(); m.on('click', e => place({ lat: e.lngLat.lat, lng: e.lngLat.lng })); show() }} onCenter={p => { setAt(p) }} onFail={onFail} className="absolute! inset-0" />
         <div aria-hidden data-testid="pin" className={cn('absolute left-1/2 top-1/2 -ml-7 -mt-14 flex size-14 cursor-grab touch-none items-end justify-center', drag ? 'cursor-grabbing' : 'transition-transform duration-200 ease-linear motion-reduce:transition-none')} style={{ transform: `translate(${drag?.x ?? 0}px, ${drag?.y ?? 0}px)` }}
           onPointerDown={e => { if (e.isPrimary) { grab.current = { x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId) } }} onPointerMove={e => { if (grab.current && e.isPrimary) setDrag(offset(e)) }} onPointerUp={drop} onPointerCancel={() => { grab.current = null; setDrag(null) }}>
           <MapPin className="size-12 fill-chili stroke-white drop-shadow" /></div>

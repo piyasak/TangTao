@@ -31,7 +31,8 @@ Last checked: 30 December 2026, Node 22.24, Postgres 16, Chromium. **All provide
 | The app running against Supabase on Render | Founder sign-in works; photo upload not tried |
 | LINE on staging | Customer sign-in, founder message and reply worked with real accounts |
 | Menu photos, AI help and AI credits | On staging; one real AI picture made, 20 credits taken. **Improving a photo and AI text not tried for real** |
-| One card per restaurant, a restaurant page, and a map pin that can be tapped or dragged | Tested locally; **not on staging** |
+| One card per restaurant, a restaurant page, and a map pin that can be tapped or dragged | On staging |
+| Shorter checkout: options folded, people changed in place, the map opens where the customer searched, and an old address far from there is questioned | Tested locally; **not on staging** |
 | Stores grouped by distance on the first page | On staging. Straight-line distance, so roads are longer |
 | LINE order alerts to stores | On staging; connecting a real phone worked. **No real order alert yet: payments and the scheduler are off** |
 | Grok on staging | Answered a real question with `grok-4.7` and read-only tools; proposals not tried |

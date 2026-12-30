@@ -12,7 +12,7 @@ test('T02 shabu pickup for five is ฿1,245 with the stove and ฿945 without', 
   await login(page, 'customer')
   await buy(page, 'ชาบูน้ำดำบ้านสวน', { people: 5, pickup: true })
   await expect(page.getByText('฿1,245').first()).toBeVisible()
-  await page.getByRole('checkbox', { name: /เตา/ }).uncheck()
+  await page.getByRole('button', { name: /เปลี่ยนเวลา/ }).click(); await page.getByRole('checkbox', { name: /เตา/ }).uncheck()
   await expect(page.getByText('฿945').first()).toBeVisible()
   await expect(page.getByText('฿1,245')).toHaveCount(0)
 })

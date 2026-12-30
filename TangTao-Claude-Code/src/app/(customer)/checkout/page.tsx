@@ -9,6 +9,7 @@ import { getDb } from '@/server/db'
 import { now, pageActor, readAs } from '@/server/page'
 import { upcomingSlots } from '@/server/services/catalog'
 import { lastContact } from '@/server/services/orders'
+import { readNear } from '@/server/session'
 import { CheckoutForm } from './form'
 
 export const metadata = { title: 'ตรวจสอบรายการ' }
@@ -34,7 +35,7 @@ export default async function Checkout({ searchParams }: { searchParams: Promise
     <main id="main" className="mx-auto max-w-[530px] p-4 pb-10">
       <Link href={back} className="inline-flex min-h-12 items-center underline underline-offset-4">← แก้ไขชุดอาหาร</Link>
       <PageTitle title="ตรวจสอบรายการ">{data.menu.branch} · โทร {data.menu.phone}</PageTitle>
-      <CheckoutForm initial={{ branchId: p.data.branch, menuId: p.data.menu, slotId: p.data.slot, people: p.data.people, stove: lendStove && p.data.stove === '1', mode: p.data.mode }} extras={extras} modes={{ delivery: data.menu.delivery_enabled, pickup: data.menu.pickup_enabled }}
+      <CheckoutForm menuName={data.menu.name} near={await readNear()} initial={{ branchId: p.data.branch, menuId: p.data.menu, slotId: p.data.slot, people: p.data.people, stove: lendStove && p.data.stove === '1', mode: p.data.mode }} extras={extras} modes={{ delivery: data.menu.delivery_enabled, pickup: data.menu.pickup_enabled }}
         addons={data.addons.map(a => ({ id: a.id, name: a.name, price: a.price_satang, section: a.section, photo: a.photo_id ? { id: a.photo_id, ai: a.photo_ai } : null }))} slots={data.slots.map(s => ({ value: s.id, day: dayTh(s.starts_at, at), time: timeTh(s.starts_at), full: s.left < 1 }))}
         saved={{ ...saved, name: saved.name ?? actor.name }} draftKey={actor.id} lendStove={lendStove}
         shop={{ pin: pinOf(data.menu), center: pinOf({ lat: data.menu.area_lat, lng: data.menu.area_lng }) ?? BANGKOK, radiusM: data.menu.delivery_radius_m }} />
