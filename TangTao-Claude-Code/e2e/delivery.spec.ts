@@ -18,7 +18,7 @@ test('first order: the phone number is the only thing typed; second order: nothi
   await page.getByLabel('เบอร์โทร').fill('0811112222')
   await submit(page).click() // no pin yet, so the map opens instead of an error
   const map = page.getByRole('dialog', { name: 'ปักหมุดจุดส่ง' })
-  await expect(map.getByRole('button', { name: 'เลื่อนแผนที่เพื่อเลือกจุด' })).toBeDisabled()
+  await expect(map.getByRole('button', { name: 'แตะแผนที่เพื่อเลือกจุด' })).toBeDisabled()
   await map.getByRole('button', { name: 'ใช้ตำแหน่งของฉันตอนนี้' }).click()
   await map.getByRole('button', { name: 'ส่งตรงนี้' }).click()
   await expect(map).toBeHidden()

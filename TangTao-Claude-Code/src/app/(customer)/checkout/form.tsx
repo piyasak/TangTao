@@ -81,7 +81,7 @@ export function CheckoutForm({ initial, extras, modes, addons, slots, saved, dra
 
       {c.mode === 'delivery' && <Card className="space-y-3">
         <h2 className="text-[1.1875rem] font-semibold">ส่งที่ไหน</h2>
-        {contact.pin && <MapPreview pin={contact.pin} label="จุดส่งที่เลือก"><Notice tone="good" title="เลือกจุดส่งแล้ว">แผนที่โหลดไม่ขึ้น แต่จุดส่งยังอยู่</Notice></MapPreview>}
+        {contact.pin && <MapPreview pin={contact.pin} label="จุดส่งที่เลือก" onMove={() => setPicking(true)}><Notice tone="good" title="เลือกจุดส่งแล้ว">แผนที่โหลดไม่ขึ้น แต่จุดส่งยังอยู่</Notice></MapPreview>}
         {noMap && !contact.pin ? <Notice tone="warn" title="แผนที่โหลดไม่ขึ้น">พิมพ์ที่อยู่แทนได้ในช่องด้านล่าง</Notice>
           : <Button tone={contact.pin ? 'plain' : 'herb'} full onClick={() => setPicking(true)}><MapPin aria-hidden className="size-5" />{contact.pin ? 'เปลี่ยนจุดส่ง' : 'ปักหมุดจุดส่งบนแผนที่'}</Button>}
         {tooFar && <Notice tone="bad" title="จุดส่งไกลเกินไป">ร้านนี้ส่งไม่เกิน {kmTh(shop.radiusM)} เลือกจุดใหม่หรือรับเอง</Notice>}
