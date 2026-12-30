@@ -216,6 +216,7 @@ test('store rejects a paid order; the customer sees why and the founder approves
   await expect(page.getByText('฿726').first()).toBeVisible()
   await page.locator('form').getByRole('button', { name: /ชำระ|จ่าย|ยืนยัน/ }).last().click(); await pay(page)
   await expect(page.getByText('รอร้านรับออเดอร์').first()).toBeVisible()
+  await expect(page.getByRole('list', { name: 'ความคืบหน้า' }).getByRole('listitem')).toHaveText(['ร้านรับ', 'กำลังทำ', 'พร้อมส่ง', 'ส่งแล้ว']); await expect(page.getByText(/^วันนี้ \d\d\.\d\d น\.$/)).toBeInViewport()
   const url = page.url(), code = (await page.locator('main').innerText()).match(/TT\d+/)![0]
   await login(page, 'merchant'); await page.goto('/merchant')
   await page.locator(`[data-order=${code}]`).getByRole('button', { name: 'ปฏิเสธออเดอร์' }).click()
