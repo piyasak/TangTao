@@ -30,7 +30,7 @@ Last checked: 30 December 2026, Node 22.24, Postgres 16, Chromium. **All provide
 | Migrations on Supabase `tangtao-staging` | Stored SQL identical to the repository; row security on 47 of 47 tables; ledger, audit and role checks held in a rolled-back test |
 | The app running against Supabase on Render | Founder sign-in works; photo upload not tried |
 | LINE on staging | Customer sign-in, founder message and reply worked with real accounts |
-| Menu photos, AI help and AI credits | Tested locally with a mock and a stub; **not on staging, no real AI picture made** |
+| Menu photos, AI help and AI credits | On staging; one real AI picture made, 20 credits taken. **Improving a photo and AI text not tried for real** |
 | Grok on staging | Answered a real question with `grok-4.7` and read-only tools; proposals not tried |
 | Real Stripe | **Blocked**: no credentials; not attempted |
 

@@ -45,7 +45,7 @@ Customer and founder use two separate channels, under the same provider so that 
 
 | Topic | Status |
 |---|---|
-| [Making](https://docs.grok.com/developers/model-capabilities/images/generation) and [editing](https://docs.grok.com/developers/model-capabilities/images/editing) pictures | Written from the documentation and tested against a stub. **No real picture has been made yet** |
+| [Making](https://docs.grok.com/developers/model-capabilities/images/generation) and [editing](https://docs.grok.com/developers/model-capabilities/images/editing) pictures | Written from the documentation and tested against a stub. Making a picture worked on staging with `grok-imagine-image-2.0`, 30 December 2026. **Improving a photo has not been tried for real** |
 | Settings | `GROK_IMAGE_MODEL` and `XAI_IMAGE_USD` (price of one picture). Without both, AI makes no pictures; writing still works |
 | Cost | The listed price was 0.04 USD a picture for `grok-imagine-image-2.0` in December 2026. xAI does not publish the price of the picture you send in, so improving a photo is counted as two. A refused request can cost 0.05 USD |
 | Limits | A store gets 100 AI credits once, when it is approved: 20 for a picture, so 5 pictures, returned when no usable answer came. Text uses no credits and also needs an approved store. Also 30 texts and 10 pictures a store each day, and all stores together at most half the day's AI budget |
