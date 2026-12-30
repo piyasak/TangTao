@@ -265,7 +265,7 @@ export async function runAcceptanceSla(tx: Tx, now: Date) {
     const waited = (now.getTime() - new Date(o.paid_at).getTime()) / 60_000
     const stage = waited >= 5 ? 5 : 3
     if (await enqueueMessage(tx, slaMessage(o, stage, now))) queued++
-    if (stage === 5) await alertStore(tx, { branchId: o.branch_id, template: 'sla_reminder', body: `⏰ ออเดอร์ ${o.code} ยังไม่ได้กดรับ รอเกิน 5 นาทีแล้ว`, key: `sla:5:${o.id}`, at: now })
+    if (stage === 5) await alertStore(tx, { branchId: o.branch_id, template: 'sla_reminder', button: 'เปิดเพื่อรับออเดอร์', card: { tone: 'warn', label: 'ยังไม่ได้กดรับ', title: `ออเดอร์ ${o.code}`, note: 'ลูกค้ารอเกิน 5 นาทีแล้ว' }, body: `⏰ ออเดอร์ ${o.code} ยังไม่ได้กดรับ รอเกิน 5 นาทีแล้ว`, key: `sla:5:${o.id}`, at: now })
     if (waited >= 10) await openTicket(tx, { kind: 'late_accept', severity: 2, title: `${o.code} ร้านยังไม่รับออเดอร์เกิน 10 นาที`, dedupeKey: `late-accept:${o.id}`, orderId: o.id, branchId: o.branch_id, merchantId: o.merchant_id, detail: { paidAt: o.paid_at }, at: now })
   }
   return { late: late.length, queued }

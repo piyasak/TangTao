@@ -1,4 +1,5 @@
 import { AppError } from '@/domain/errors'
+import type { LineCard } from '@/domain/line-card'
 import { formatBaht } from '@/domain/money'
 import { addMinutes, bangkokAt, bangkokDate, dateTimeTh, fullDateTh, shiftDate } from '@/domain/time'
 import { pushLine } from '../adapters/line'
@@ -51,10 +52,16 @@ export function reportText(s: BusinessSummary): string {
     s.complete ? 'ข้อมูลครบ' : `ข้อมูลยังไม่ครบ: ${s.gaps.join(', ')}`,
   ].join('\n')
 }
+export function reportCard(s: BusinessSummary, kind: 'morning' | 'close'): LineCard {
+  const delta = s.gmvSatang - s.previous.gmvSatang
+  return { tone: 'report', label: kind === 'morning' ? 'สรุปเมื่อวาน' : 'สรุปปิดวัน', title: fullDateTh(bangkokAt(s.date)), big: formatBaht(s.gmvSatang), bigNote: `ยอดอาหารส่งมอบสุทธิ · ${delta === 0 ? 'เท่าวันก่อนหน้า' : `${delta > 0 ? 'เพิ่ม' : 'ลด'} ${formatBaht(Math.abs(delta))} จากวันก่อนหน้า`}`,
+    rows: [['ออเดอร์ส่งมอบ', `${s.orders} (วันก่อน ${s.previous.orders})`], ['ค่าบริการ', formatBaht(s.feeSatang)], ['ส่วนแบ่ง Affiliate', formatBaht(s.affiliateSatang)], ['ส่วนแบ่ง Agency', formatBaht(s.agencySatang)], ['เคสค้าง', String(s.openCases)]],
+    ...(s.complete ? {} : { note: `ข้อมูลยังไม่ครบ: ${s.gaps.join(', ')}` }), open: { label: s.openCases ? 'ดูเคสค้าง' : 'เปิดภาพรวม', path: '/admin' } }
+}
 async function dailyReport(tx: Tx, kind: 'morning' | 'close', date: string) {
   const s = await businessSummary(tx, date)
   await tx.q(`insert into reports (kind, business_date, payload, source_at) values ($1,$2::date,$3::jsonb,$4) on conflict (kind, business_date) do update set payload = excluded.payload, source_at = excluded.source_at`, [kind, date, JSON.stringify(s), new Date(s.sourceAt)])
-  await enqueueMessage(tx, { channel: 'line_founder', recipientId: await founderId(tx), template: `${kind}_report`, body: reportText(s), dedupeKey: `${kind}-report:${date}`, at: new Date(s.sourceAt) })
+  await enqueueMessage(tx, { channel: 'line_founder', recipientId: await founderId(tx), template: `${kind}_report`, body: reportText(s), card: reportCard(s, kind), dedupeKey: `${kind}-report:${date}`, at: new Date(s.sourceAt) })
 }
 
 /** One message for everything waiting, twice a day at most. It only reminds: nothing is approved or returned here. */
@@ -65,7 +72,7 @@ async function depositReminder(tx: Tx, date: string, time: string) {
   if (!w.count) return
   const lines = w.items.slice(0, 5).map(i => `• ${i.code} ${i.store} ${formatBaht(i.satang)} รอตั้งแต่ ${dateTimeTh(i.openedAt)}`)
   if (w.count > 5) lines.push(`และอีก ${w.count - 5} รายการ`)
-  await enqueueMessage(tx, { channel: 'line_founder', recipientId: await founderId(tx), template: 'deposit_reminder', body: [`เงินรออนุมัติคืน ${w.count} รายการ รวม ${formatBaht(w.totalSatang)}`, ...lines, 'ตรวจและอนุมัติใน Dashboard'].join('\n'), dedupeKey: `deposit-reminder:${date}:${time}`, at: now })
+  await enqueueMessage(tx, { channel: 'line_founder', recipientId: await founderId(tx), template: 'deposit_reminder', card: { tone: 'warn', label: 'เงินรอคุณอนุมัติคืน', title: `${w.count} รายการ`, big: formatBaht(w.totalSatang), items: [...w.items.slice(0, 5).map((i): [string, string] => [`${i.code} ${i.store}`, formatBaht(i.satang)]), ...(w.count > 5 ? [['อื่น ๆ', `${w.count - 5} รายการ`] as [string, string]] : [])], note: `รอนานสุดตั้งแต่ ${dateTimeTh(w.items[0]!.openedAt)}`, open: { label: 'ตรวจและอนุมัติ', path: '/admin' } }, body: [`เงินรออนุมัติคืน ${w.count} รายการ รวม ${formatBaht(w.totalSatang)}`, ...lines, 'ตรวจและอนุมัติใน Dashboard'].join('\n'), dedupeKey: `deposit-reminder:${date}:${time}`, at: now })
 }
 
 /** Time-based rules. Holds and payments keep running even when the founder has pressed stop. */
@@ -133,7 +140,7 @@ async function sendMessage(db: Db, m: Row): Promise<'sent' | 'cancelled'> {
   if (check.cancel) { await db.tx(tx => tx.q(`update outbox set status = 'cancelled', last_error = $2 where id = $1`, [m.id, check.cancel])); return 'cancelled' }
   if (check.ok) return 'sent'
   if (!check.line) throw new Error('founder LINE identity is not linked')
-  if (await pushLine(check.line, m.body, m.id) === 'disabled') { await db.tx(tx => tx.q(`update outbox set status = 'cancelled', last_error = 'ปิดการส่ง LINE ดูได้ใน Dashboard' where id = $1`, [m.id])); return 'cancelled' }
+  if (await pushLine(check.line, m.body, m.id, m.card) === 'disabled') { await db.tx(tx => tx.q(`update outbox set status = 'cancelled', last_error = 'ปิดการส่ง LINE ดูได้ใน Dashboard' where id = $1`, [m.id])); return 'cancelled' }
   return 'sent'
 }
 

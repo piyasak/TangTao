@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 import { AppError } from '@/domain/errors'
+import { altText, cardInput, flexCard } from '@/domain/line-card'
 import { config } from '../config'
 
 export const signLine = (rawBody: string, secret: string) => createHmac('sha256', secret).update(rawBody).digest('base64')
@@ -19,14 +20,19 @@ export const lineWebhookBody = z.object({
 })
 
 /** Push from the Ops account. The outbox row id is LINE's retry key, so a retried send is not delivered twice. */
-export async function pushLine(lineUserId: string, text: string, retryKey: string): Promise<'sent' | 'mock' | 'disabled'> {
-  const c = config().line
+export async function pushLine(lineUserId: string, text: string, retryKey: string, card?: unknown): Promise<'sent' | 'mock' | 'disabled'> {
+  const c = { ...config().line, origin: config().origin }
   if (c.provider === 'mock') return 'mock'
   if (c.provider !== 'line' || !c.pushEnabled || !c.opsAccessToken) return 'disabled'
-  const res = await fetch('https://api.line.me/v2/bot/message/push', {
+  const send = (message: object) => fetch('https://api.line.me/v2/bot/message/push', {
     method: 'POST', signal: AbortSignal.timeout(10_000), headers: { 'content-type': 'application/json', authorization: `Bearer ${c.opsAccessToken}`, 'x-line-retry-key': retryKey },
-    body: JSON.stringify({ to: lineUserId, messages: [{ type: 'text', text: text.slice(0, 4900) }] }),
+    body: JSON.stringify({ to: lineUserId, messages: [message] }),
   })
+  const plain = { type: 'text', text: text.slice(0, 4900) }
+  const facts = cardInput.safeParse(card)
+  let res = await send(facts.success ? { type: 'flex', altText: altText(text), contents: flexCard(facts.data, c.origin) } : plain)
+  // 400 means LINE took nothing. An alert must not be lost because of how it looks.
+  if (res.status === 400 && facts.success) res = await send(plain)
   if (res.ok || res.status === 409) return 'sent' // 409: this retry key was already accepted
   throw new Error(`LINE push failed with HTTP ${res.status}`)
 }

@@ -34,6 +34,7 @@ Last checked: 30 December 2026, Node 22.24, Postgres 16, Chromium. **All provide
 | One card per restaurant, a restaurant page, and a map pin that can be tapped or dragged | On staging |
 | Shorter checkout: options folded, people changed in place, the map opens where the customer searched, and an old address far from there is questioned | On staging |
 | LINE message to the founder when a cancelled order waits for a refund, and one approval on the case page | Tested locally; **not on staging** |
+| LINE alerts and reports as Flex cards with one button (migration 0012) | Tested locally and against LINE's published types; **no card sent through LINE yet** |
 | Stores grouped by distance on the first page | On staging. Straight-line distance, so roads are longer |
 | LINE order alerts to stores | On staging; connecting a real phone worked. **No real order alert yet: payments and the scheduler are off** |
 | Grok on staging | Answered a real question with `grok-4.7` and read-only tools; proposals not tried |
