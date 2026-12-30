@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { type ApiError, api, Busy, ErrorNote } from '@/components/action'
 import { Choice, PhraseChips, type SlotChoice, SlotPicker } from '@/components/choose'
 import { MapPreview, PinPicker } from '@/components/map'
+import { MenuPhoto, type Photo } from '@/components/menu-photo'
 import { Bill, Button, Card, Field, inputStyle, Money, Notice } from '@/components/ui'
 import { kmTh, metresBetween, type Pin } from '@/domain/geo'
 import { SECTION_TH, SECTIONS, type Section } from '@/domain/labels'
@@ -13,7 +14,7 @@ import type { Breakdown, PriceLine } from '@/domain/pricing'
 import { dateTimeTh, timeTh } from '@/domain/time'
 
 interface Quote { quoteId: string; breakdown: Breakdown; expiresAt: string; snapshot: { returnDue: string | null; terms: string; lines: PriceLine[] } }
-interface Extra { id: string; name: string; price: number; section: Section }
+interface Extra { id: string; name: string; price: number; section: Section; photo: Photo | null }
 interface Alternative { slotId: string; at: string; label: string }
 interface Contact { name: string; phone: string; address: string; note: string; pin: Pin | null }
 
@@ -117,7 +118,7 @@ export function CheckoutForm({ initial, extras, modes, addons, slots, saved, dra
 /** Items sold one by one. A long menu folds into its sections; a section with something chosen stays open. */
 function ALaCarte({ items, value, onChange }: { items: Extra[]; value: Record<string, number>; onChange: (v: Record<string, number>) => void }) {
   const long = items.length > 8
-  const row = (a: Extra) => { const q = value[a.id] ?? 0; return <li key={a.id} className="flex items-center justify-between gap-2 py-1.5"><span className="min-w-0">{a.name}<span className="block text-label text-muted"><Money satang={a.price} /></span></span><div className="flex shrink-0 items-center gap-2">{q > 0 && <><Button aria-label={`ลด ${a.name}`} onClick={() => onChange({ ...value, [a.id]: q - 1 })}><Minus aria-hidden className="size-5" /></Button><output className="tnum min-w-6 text-center font-semibold">{q}</output></>}<Button aria-label={`เพิ่ม ${a.name}`} disabled={q >= 20} onClick={() => onChange({ ...value, [a.id]: q + 1 })}><Plus aria-hidden className="size-5" /></Button></div></li> }
+  const row = (a: Extra) => { const q = value[a.id] ?? 0; return <li key={a.id} className="flex items-center justify-between gap-2 py-1.5"><span className="flex min-w-0 items-center gap-3">{a.photo && <MenuPhoto small photo={a.photo} name={a.name} />}<span className="min-w-0">{a.name}<span className="block text-label text-muted"><Money satang={a.price} /></span></span></span><div className="flex shrink-0 items-center gap-2">{q > 0 && <><Button aria-label={`ลด ${a.name}`} onClick={() => onChange({ ...value, [a.id]: q - 1 })}><Minus aria-hidden className="size-5" /></Button><output className="tnum min-w-6 text-center font-semibold">{q}</output></>}<Button aria-label={`เพิ่ม ${a.name}`} disabled={q >= 20} onClick={() => onChange({ ...value, [a.id]: q + 1 })}><Plus aria-hidden className="size-5" /></Button></div></li> }
   return (
     <Card>
       <h2 className="text-[1.1875rem] font-semibold">สั่งแยกเพิ่ม (à la carte)</h2><p className="text-label text-muted">ไม่บังคับ คิดราคาต่อชิ้น</p>

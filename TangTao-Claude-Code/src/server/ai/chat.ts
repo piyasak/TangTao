@@ -18,7 +18,7 @@ export async function aiSpend(tx: Tx, now: Date) {
   const r = await tx.one<{ spent: number; budget: number; enabled: boolean }>(`select coalesce((select sum(cost_microusd) from ai_usage where business_date = $1::date), 0)::bigint as spent, ai_daily_budget_microusd as budget, automation_enabled as enabled from app_settings`, [bangkokDate(now)])
   return r
 }
-const cost = (inTok: number, outTok: number) => { const c = config().grok; return Math.ceil(inTok * c.inputUsdPerMtok + outTok * c.outputUsdPerMtok) } // USD per million tokens = micro-USD per token
+export const tokenCost = (inTok: number, outTok: number) => { const c = config().grok; return Math.ceil(inTok * c.inputUsdPerMtok + outTok * c.outputUsdPerMtok) } // USD per million tokens = micro-USD per token
 
 /** Reserves a generous estimate before each model call, then charges what was really used. A single unusually long answer can pass the cap; the next call is then refused. */
 async function reserve(db: Db, conversationId: string, inputChars: number, provider: string, model: string): Promise<string | null> {
@@ -26,12 +26,12 @@ async function reserve(db: Db, conversationId: string, inputChars: number, provi
     await tx.q('select 1 from app_settings for update')
     const now = await clock(tx)
     const s = await aiSpend(tx, now)
-    const worst = cost(inputChars, RESERVED_OUTPUT_TOKENS)
+    const worst = tokenCost(inputChars, RESERVED_OUTPUT_TOKENS)
     if (!s.enabled || s.spent + worst > s.budget) return null
     return (await tx.one<{ id: string }>('insert into ai_usage (conversation_id, provider, model, input_tokens, output_tokens, cost_microusd, business_date, at) values ($1,$2,$3,$4,$5,$6,$7::date,$8) returning id', [conversationId, provider, model, inputChars, RESERVED_OUTPUT_TOKENS, worst, bangkokDate(now), now])).id
   })
 }
-const settle = (db: Db, id: string, i: number, o: number, reported = 0) => db.tx(tx => tx.q('update ai_usage set input_tokens=$2, output_tokens=$3, cost_microusd=$4 where id=$1', [id, i, o, Math.max(cost(i, o), reported)]))
+const settle = (db: Db, id: string, i: number, o: number, reported = 0) => db.tx(tx => tx.q('update ai_usage set input_tokens=$2, output_tokens=$3, cost_microusd=$4 where id=$1', [id, i, o, Math.max(tokenCost(i, o), reported)]))
 
 export async function opsChat(db: Db, founder: Actor, input: z.infer<typeof chatInput>, source: 'web' | 'line'): Promise<ChatReply> {
   requireRole(founder, 'founder')
@@ -65,7 +65,7 @@ export async function opsChat(db: Db, founder: Actor, input: z.infer<typeof chat
   if (!fallbackReason && c.provider === 'mock') {
     const id = await reserve(db, conversationId, input.text.length, 'mock', 'mock-planner')
     if (!id) fallbackReason = 'ครบงบ AI วันนี้'
-    else { summary = await viaRules(['L1', 'L2', 'L3']); const o = summary.length; await settle(db, id, input.text.length, o); spent = cost(input.text.length, o) }
+    else { summary = await viaRules(['L1', 'L2', 'L3']); const o = summary.length; await settle(db, id, input.text.length, o); spent = tokenCost(input.text.length, o) }
   } else if (!fallbackReason) {
     try {
       const items: InputItem[] = [systemItem(bangkokDate(now)), ...history.map(h => ({ role: h.author === 'founder' ? 'user' : 'assistant', content: redact(h.body) })), { role: 'user', content: redact(input.text) }]
@@ -74,7 +74,7 @@ export async function opsChat(db: Db, founder: Actor, input: z.infer<typeof chat
         if (!id) { fallbackReason = 'ครบงบ AI วันนี้'; break }
         const turn = await callGrok(items) // on failure the full reservation stays charged, which is the safe direction
         await settle(db, id, turn.inputTokens, turn.outputTokens, turn.reportedMicroUsd)
-        spent += Math.max(cost(turn.inputTokens, turn.outputTokens), turn.reportedMicroUsd)
+        spent += Math.max(tokenCost(turn.inputTokens, turn.outputTokens), turn.reportedMicroUsd)
         if ('text' in turn.step) { summary = turn.step.text; break }
         if (round >= MAX_ROUNDS) { summary = runs.map(r => r.text).join('\n\n'); break }
         const calls = turn.step.calls

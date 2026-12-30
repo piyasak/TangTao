@@ -4,9 +4,11 @@ import { MapPin, Minus, Plus } from 'lucide-react'
 import { ActionButton, Busy, ErrorNote, Sheet, useAction } from '@/components/action'
 import { Choice, PickMany } from '@/components/choose'
 import { MapPreview, PinPicker } from '@/components/map'
+import type { Photo } from '@/components/menu-photo'
 import { Button, Field, inputStyle, Notice } from '@/components/ui'
 import { kmTh, type Pin } from '@/domain/geo'
 import { SECTION_TH, SECTIONS, type Section } from '@/domain/labels'
+import { type AiHelp, PhotoField } from './photo'
 
 /** Baht text to integer satang without floating point. */
 const toSatang = (s: string) => { const [a, b = ''] = s.trim().split('.'); return Number(a || 0) * 100 + Number(b.padEnd(2, '0').slice(0, 2)) }
@@ -34,8 +36,12 @@ export function ProfileForm({ url, b }: { url: string; b: { version: number; nam
     </form>
   )
 }
-interface MenuRow { id: string; version: number; category: string; kind: string; name: string; description: string; price: number; grams: number; active: boolean; section: Section | null }
-export function MenuForm({ url, m }: { url: string; m?: MenuRow }) {
+interface MenuRow { id: string; version: number; category: string; kind: string; name: string; description: string; price: number; grams: number; active: boolean; section: Section | null; photo: Photo | null }
+const branchUrl = (configUrl: string) => configUrl.replace(/\/config$/, '')
+export function MenuForm({ url, m, ai }: { url: string; m?: MenuRow; ai: AiHelp }) {
+  const [photo, setPhoto] = useState(m?.photo ?? null)
+  const [name, setName] = useState(m?.name ?? '')
+  const [description, setDescription] = useState(m?.description ?? '')
   const [category, setCategory] = useState(m?.category ?? 'grill')
   const [open, setOpen] = useState(false)
   const [section, setSection] = useState<Section>(m?.section ?? 'other')
@@ -45,15 +51,16 @@ export function MenuForm({ url, m }: { url: string; m?: MenuRow }) {
     <>
       <Button tone={m ? 'plain' : 'herb'} aria-label={m ? `แก้ไข ${m.name}` : undefined} onClick={() => setOpen(true)}>{m ? 'แก้ไข' : 'เพิ่มชุด'}</Button>
       <Sheet open={open} onOpenChange={setOpen} title={m ? 'แก้ไขเมนู' : 'เพิ่มชุดอาหาร'} description="ราคาใหม่มีผลกับออเดอร์ถัดไป ลูกค้าที่กำลังสั่งจะเห็นส่วนต่างก่อนยืนยัน">
-        <form className="space-y-3" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); void run(url, { action: 'menu', ...(m ? { id: m.id, version: m.version } : {}), category, kind, ...(kind === 'addon' ? { section } : {}), name: f.get('name'), description: f.get('description'), priceSatang: toSatang(String(f.get('price'))), gramsPerPerson: Number(f.get('grams') ?? 0), active: f.has('active') }, { onOk: () => setOpen(false) }) }}>
-          <Field label="ชื่อเมนู"><input name="name" className={inputStyle} required maxLength={120} defaultValue={m?.name} /></Field>
+        <form className="space-y-3" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); void run(url, { action: 'menu', ...(m ? { id: m.id, version: m.version } : {}), category, kind, ...(kind === 'addon' ? { section } : {}), name, description, ...(photo ? { photoId: photo.id } : {}), priceSatang: toSatang(String(f.get('price'))), gramsPerPerson: Number(f.get('grams') ?? 0), active: f.has('active') }, { onOk: () => { setOpen(false); if (!m) { setPhoto(null); setName(''); setDescription('') } } }) }}>
+          <Field label="ชื่อเมนู"><input name="name" className={inputStyle} required maxLength={120} value={name} onChange={e => setName(e.target.value)} /></Field>
+          <PhotoField branchUrl={branchUrl(url)} ai={ai} dish={{ name, description, kind }} value={photo} onChange={setPhoto} onSuggest={x => { setName(x.name); setDescription(x.description); setSection(x.section as Section); setCategory(x.category) }} />
           {kind === 'addon' ? <Choice legend="หมวด" name="section" value={section} onChange={v => setSection(v as Section)} options={SECTIONS.map(k => [k, SECTION_TH[k]])} />
           : <Choice legend="ประเภท" name="category" value={category} onChange={setCategory} options={[['grill', 'หมูกระทะ'], ['shabu', 'ชาบู'], ['jaew', 'แจ่วฮ้อน']]} />}
           <Field label={kind === 'set' ? 'ราคาต่อคน (บาท)' : 'ราคา (บาท)'}><input name="price" {...MONEY} defaultValue={m ? toBaht(m.price) : ''} /></Field>
           {kind === 'set' && <Field label="น้ำหนักเนื้อต่อคน (กรัม)"><input name="grams" type="number" min={0} max={3000} className={inputStyle} required defaultValue={m?.grams ?? 250} /></Field>}
-          <Field label="รายละเอียด (ไม่บังคับ)"><textarea name="description" className={inputStyle} rows={3} maxLength={300} defaultValue={m?.description} /></Field>
+          <Field label="รายละเอียด (ไม่บังคับ)"><textarea name="description" className={inputStyle} rows={3} maxLength={300} value={description} onChange={e => setDescription(e.target.value)} /></Field>
           <Check name="active" label="เปิดขาย" defaultChecked={m?.active ?? true} />
-          <ErrorNote error={error} /><Button type="submit" tone="herb" full disabled={pending}><Busy on={pending}>บันทึกเมนู</Busy></Button>
+          <ErrorNote error={error} /><Button type="submit" tone="herb" full disabled={pending || (!m && !photo)}><Busy on={pending}>{m || photo ? 'บันทึกเมนู' : 'ใส่รูปก่อนบันทึก'}</Busy></Button>
         </form>
       </Sheet>
     </>
@@ -65,7 +72,8 @@ const IDEAS: Record<Section, string[]> = {
   sauce: ['น้ำจิ้มสุกี้', 'น้ำจิ้มซีฟู้ด', 'น้ำจิ้มแจ่ว', 'น้ำซุปเพิ่ม', 'กระเทียมพริก'], drink: ['น้ำเปล่า', 'น้ำแข็ง', 'โค้ก', 'ชามะนาว'], other: ['ถ่านเพิ่ม', 'ชุดจานชาม', 'มันหมู'],
 }
 /** À la carte: tap a section, a name and a price, and it is on sale. The sheet stays open for the next one. */
-export function ALaCarteForm({ url, have }: { url: string; have: string[] }) {
+export function ALaCarteForm({ url, have, ai }: { url: string; have: string[]; ai: AiHelp }) {
+  const [photo, setPhoto] = useState<Photo | null>(null)
   const [open, setOpen] = useState(false)
   const [section, setSection] = useState<Section>('meat')
   const [name, setName] = useState('')
@@ -77,15 +85,16 @@ export function ALaCarteForm({ url, have }: { url: string; have: string[] }) {
     <>
       <Button tone="herb" onClick={() => { setAdded(''); clear(); setOpen(true) }}>เพิ่มรายการ</Button>
       <Sheet open={open} onOpenChange={setOpen} title="เพิ่มเมนูสั่งแยก" description="à la carte ลูกค้าเลือกเพิ่มจากชุด คิดราคาต่อชิ้น">
-        <form className="space-y-4" onSubmit={e => { e.preventDefault(); const n = name.trim(); void run(url, { action: 'menu', category: 'grill', kind: 'addon', section, name: n, priceSatang: toSatang(price), gramsPerPerson: 0, active: true }, { onOk: () => { setAdded(`เพิ่ม “${n}” แล้ว เพิ่มรายการต่อไปได้เลย`); setName(''); setPrice('') } }) }}>
+        <form className="space-y-4" onSubmit={e => { e.preventDefault(); const n = name.trim(); void run(url, { action: 'menu', category: 'grill', kind: 'addon', section, name: n, ...(photo ? { photoId: photo.id } : {}), priceSatang: toSatang(price), gramsPerPerson: 0, active: true }, { onOk: () => { setAdded(`เพิ่ม “${n}” แล้ว เพิ่มรายการต่อไปได้เลย`); setName(''); setPrice(''); setPhoto(null) } }) }}>
           {added && <Notice tone="good">{added}</Notice>}
           <Choice legend="หมวด" name="section" value={section} onChange={v => { setSection(v as Section); setName('') }} options={SECTIONS.map(k => [k, SECTION_TH[k]])} />
           {ideas.length > 0 && <Choice legend="เลือกชื่อ" name="idea" value={name} onChange={setName} options={ideas.map(n => [n, n])} />}
           <Field label="ชื่อเมนู" hint="แตะเลือกด้านบน หรือพิมพ์เอง"><input className={inputStyle} required maxLength={120} value={name} onChange={e => setName(e.target.value)} /></Field>
+          <PhotoField key={added} branchUrl={branchUrl(url)} ai={ai} dish={{ name, description: '', kind: 'addon' }} value={photo} onChange={setPhoto} onSuggest={x => { setName(x.name); setSection(x.section as Section) }} />
           <Choice legend="เลือกราคา" name="price" value={price} onChange={setPrice} options={['10', '20', '29', '39', '49', '59', '79', '99', '129'].map(n => [n, `฿${n}`])} />
           <Field label="ราคา (บาท)"><input {...MONEY} value={price} onChange={e => setPrice(e.target.value)} /></Field>
           {have.includes(name.trim()) && <Notice tone="warn">มีเมนูชื่อนี้แล้ว</Notice>}
-          <ErrorNote error={error} /><Button type="submit" tone="herb" full disabled={pending || !name.trim() || !price || have.includes(name.trim())}><Busy on={pending}>เพิ่มและเปิดขาย</Busy></Button>
+          <ErrorNote error={error} /><Button type="submit" tone="herb" full disabled={pending || !name.trim() || !price || !photo || have.includes(name.trim())}><Busy on={pending}>{photo ? 'เพิ่มและเปิดขาย' : 'ใส่รูปก่อนเพิ่ม'}</Busy></Button>
         </form>
       </Sheet>
     </>

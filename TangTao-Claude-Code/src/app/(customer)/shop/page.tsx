@@ -1,6 +1,7 @@
 import { Flame, MapPin, RotateCcw, Scale } from 'lucide-react'
 import Link from 'next/link'
 import { z } from 'zod'
+import { MenuPhoto } from '@/components/menu-photo'
 import { Badge, Bowl, buttonStyle, Card, Empty, Money, Notice, Row } from '@/components/ui'
 import { CATEGORY_TH } from '@/domain/labels'
 import { formatBaht } from '@/domain/money'
@@ -66,6 +67,7 @@ export default async function Shop({ searchParams }: { searchParams: Promise<Rec
 function Option({ o, first, people, stove, url }: { o: SetOption; first?: boolean; people: number; stove: boolean; url: (o: SetOption, slotId: string) => string }) {
   return (
     <Card data-menu={o.menuId} className={cn(first && !o.unavailable && 'border-chili')}>
+      {o.photo && <MenuPhoto photo={o.photo} name={o.menuName} className="mb-3" />}
       <div className="flex flex-wrap items-center gap-2">
         {o.unavailable ? <Badge tone="bad">{WHY[o.unavailable]}</Badge> : <Badge tone="good">ว่าง {o.slotsLeft} คิว</Badge>}
         {o.overBudget && <Badge tone="warn">เกินงบที่ตั้งไว้</Badge>}
