@@ -69,9 +69,3 @@ export function PageTitle({ title, children, action }: { title: string; children
 export function Skeleton({ rows = 3 }: { rows?: number }) {
   return <div role="status" aria-label="กำลังโหลด" className="space-y-4">{Array.from({ length: rows }, (_, i) => <div key={i} className="h-32 animate-pulse rounded-xl bg-black/6" />)}</div>
 }
-/** The original bowl from the reference prototype. */
-export function Bowl({ className }: { className?: string }) {
-  return (
-    <svg aria-hidden viewBox="0 0 180 160" className={className}><circle cx="95" cy="82" r="76" fill="#ffda77" /><path d="M64 40q-12-10 0-22M88 38q-12-12 0-24M112 40q-12-10 0-22" stroke="white" strokeWidth="5" fill="none" strokeLinecap="round" /><path d="M18 76Q23 148 91 144Q154 146 163 76" fill="#252923" /><ellipse cx="90" cy="77" rx="74" ry="36" fill="#fff2dc" /><ellipse cx="90" cy="77" rx="66" ry="29" fill="#db6229" /><g fill="#155345"><circle cx="45" cy="72" r="15" /><circle cx="61" cy="62" r="13" /><circle cx="58" cy="82" r="12" /></g><circle cx="83" cy="84" r="19" fill="white" /><circle cx="83" cy="84" r="10" fill="#ffbc27" /><g stroke="#ffe0b7" strokeWidth="8" strokeLinecap="round"><path d="M105 59l30 16M102 72l29 16M99 85l18 11" /></g><path d="M57 122q33 13 65 0" stroke="#ffda77" strokeWidth="4" fill="none" /></svg>
-  )
-}
