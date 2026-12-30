@@ -27,7 +27,7 @@ export function Near({ from, start }: { from: 'chosen' | 'last' | null; start: P
       <span className="flex gap-2"><Button disabled={busy || pending} onClick={locate}><Crosshair aria-hidden className="size-5" /><Busy on={busy || pending}>ตรงนี้</Busy></Button><Button onClick={() => setMap(true)}>แผนที่</Button></span></div>{status}{picker}</div>
   )
   return (
-    <Card aria-label="ร้านใกล้คุณ" className="space-y-2 border-herb"><h2 className="text-[1.1875rem] font-semibold">ร้านไหนใกล้คุณ?</h2><p className="text-label text-muted">บอกจุดของคุณ แล้วเราจะเรียงร้านตามระยะทาง</p>
-      <Button tone="herb" full disabled={busy || pending} onClick={locate}><Crosshair aria-hidden className="size-5" /><Busy on={busy || pending}>ใช้ตำแหน่งของฉัน</Busy></Button><Button full onClick={() => setMap(true)}><MapPin aria-hidden className="size-5" />เลือกบนแผนที่</Button>{status}{picker}</Card>
+    <Card aria-label="ร้านใกล้คุณ" className="space-y-2"><h2 className="font-semibold">ร้านไหนใกล้คุณ?</h2>
+      <div className="grid grid-cols-2 gap-2"><Button tone="herb" className="px-2" disabled={busy || pending} onClick={locate}><Busy on={busy || pending}>ใช้ตำแหน่งของฉัน</Busy></Button><Button className="px-2" onClick={() => setMap(true)}>เลือกบนแผนที่</Button></div>{status}{picker}</Card>
   )
 }

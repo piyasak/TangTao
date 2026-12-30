@@ -36,6 +36,7 @@ Last checked: 30 December 2026, Node 22.24, Postgres 16, Chromium. **All provide
 | LINE message to the founder when a cancelled order waits for a refund, and one approval on the case page | Tested locally; **not on staging** |
 | LINE alerts and reports as Flex cards with one button (migration 0012) | Tested locally and against LINE's published types; **no card sent through LINE yet** |
 | Order page opens with the time, four steps and what happens next; a finished refund has its own message | Tested locally; **not on staging** |
+| First screen: grill drawing, starting price from live menus and number of people together; a picture on every set | Tested locally; **not on staging** |
 | Phone menu for founder and stores as tabs at the bottom; case rows lined up | Tested locally; **not on staging** |
 | Stores grouped by distance on the first page | On staging. Straight-line distance, so roads are longer |
 | LINE order alerts to stores | On staging; connecting a real phone worked. **No real order alert yet: payments and the scheduler are off** |

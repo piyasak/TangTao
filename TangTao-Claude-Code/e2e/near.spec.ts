@@ -43,3 +43,14 @@ test('one card per restaurant leads to its page, and a set there keeps the choic
   await expect(page.getByRole('link', { name: 'เลือกชุดนี้' }).first()).toHaveAttribute('href', /people=3/)
   await page.getByRole('link', { name: '← ดูทุกร้าน' }).click(); await expect(page.getByRole('heading', { name: 'แจ่วฮ้อนลุงหนวด' })).toBeVisible(); expect(page.url()).toContain('people=3')
 })
+
+test('first screen: a new visitor sees the food, a real starting price and the first restaurant without scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await page.goto('/shop')
+  const h1 = page.getByRole('heading', { level: 1, name: 'วันนี้ตั้งเตากันกี่คนดี?' }); await expect(h1).toBeInViewport()
+  const from = async () => Number((await page.getByText(/^เริ่มคนละ/).innerText()).replace(/[^\d.]/g, ''))
+  const cheapest = async () => Math.min(...(await page.locator('[data-menu]').getByText(/ต่อคน$/).allInnerTexts()).filter(t => t.includes('฿')).map(t => Number(t.replace(/[^\d.]/g, ''))))
+  expect(await from()).toBe(await cheapest())
+  await expect(page.getByRole('heading', { level: 3 }).first()).toBeInViewport()
+  await page.getByRole('button', { name: 'ลดจำนวนคน' }).click(); await page.waitForURL(/people=3/)
+  await expect.poll(async () => (await from()) === (await cheapest())).toBe(true)
+})
