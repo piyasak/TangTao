@@ -44,3 +44,26 @@ Customer and founder use two separate channels, under the same provider so that 
 ## Supabase
 
 Migrations ran on PGlite and Postgres 16 with a stand-in for Supabase's `auth` and `storage`. They are also applied to a Supabase staging project (Postgres 17), where row security, the append-only ledger and the private photo bucket were checked in the database. Supabase's advisor reports only that five tables have row security and no policy: that is intended, they are server-only. Operator sign-in and private storage are written but untested against the service.
+
+## Map
+
+| Topic | Status | What the app does |
+|---|---|---|
+| [OpenFreeMap](https://openfreemap.org) | Free, commercial use allowed, no key. One operator, **no uptime promise** | Draws the map. If it cannot load, the customer writes the address instead |
+| Privacy | The map service sees which area is on screen and the visitor's IP address, not the name, phone or order | Say so in the privacy notice before a pilot |
+| Phone's location | Asked only after a tap on “ใช้ตำแหน่งของฉันตอนนี้”. **Not tried inside the LINE app** | Moving the map by hand always works |
+| Phone number from LINE | LINE's Quick-fill needs a verified MINI App, is applied for in Japanese and [supports Japanese only](https://developers.line.biz/en/docs/line-mini-app/quick-fill/overview/) | Typed once, then remembered from the customer's own last order |
+
+## Delivery
+
+The store books and pays the rider in that company's app; TangTao records who carries the order and shows the tracking link. The customer pays the store's fixed fee, so the store keeps or bears the difference.
+
+| Service | Link today | Automatic booking later |
+|---|---|---|
+| Store's own rider | Google Maps directions to the pin | Not needed |
+| Lalamove | [Documented links](https://developers.lalamove.com/web-app/) carry pickup and drop-off as text. **Whether it accepts a map point as text is untested** | [API with a Thai market](https://developers.lalamove.com/): quote, order, webhooks, test environment. Needs a business account |
+| GrabExpress | Service page | [API by commercial agreement](https://developer.grab.com/products/express-api). Grab's help pages mention 50 to 100 deliveries a day in other countries; ask for Thailand |
+| LINE MAN Messenger | Service page | No public API found |
+| SKOOTAR | Website | [Offers an API](https://www.skootar.com/en/faq) for high volume; Greater Bangkok and Chonburi |
+
+A tracking link must be `https` and belong to the chosen company. The accepted domains are the companies' main ones; check them against a real booking.

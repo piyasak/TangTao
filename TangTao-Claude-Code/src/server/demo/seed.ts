@@ -29,7 +29,7 @@ export async function resetDemo(db: Db) {
 export async function seedBase(db: Db) {
   await setClock(db, start)
   await db.tx(async tx => {
-    const area = (await tx.one<{ id: string }>(`insert into areas (slug, name_th) values ('rangsit', 'รังสิต ปทุมธานี') returning id`)).id
+    const area = (await tx.one<{ id: string }>(`insert into areas (slug, name_th, lat, lng) values ('rangsit', 'รังสิต ปทุมธานี', 13.9890, 100.6177) returning id`)).id
     await tx.q(`insert into areas (slug, name_th) values ('lamlukka', 'ลำลูกกา ปทุมธานี')`)
     const people: [string, string][] = [[P.ploy, 'พลอย'], [P.nan, 'น่าน'], [P.somchai, 'สมชาย'], [P.malee, 'มาลี'], [P.beam, 'บีม'], [P.jane, 'เจน'], [P.founder, 'ผู้ดูแลแพลตฟอร์ม'], [P.lek, 'เล็ก'], [P.new1, 'นก']]
     for (const [i, n] of people) await tx.q('insert into profiles (id, display_name, created_at) values ($1,$2,$3)', [i, n, start])
@@ -43,7 +43,7 @@ export async function seedBase(db: Db) {
     for (const s of stores) {
       await tx.q('insert into merchants (id, name, contact_phone, status, last_active_at, created_at) values ($1,$2,$3,$4,$5,$6)', [s.m, s.name, s.phone, s.status, new Date(start.getTime() - s.active * DAY), new Date(start.getTime() - 20 * DAY)])
       await tx.q(`insert into merchant_payment_accounts (merchant_id, external_account_id, status) values ($1,$2,$3)`, [s.m, `acct_mock_${s.slug}`, s.pay ? 'ready' : 'not_ready'])
-      await tx.q('insert into branches (id, merchant_id, area_id, slug, name, phone, address, is_open, delivery_fee_satang) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [s.b, s.m, area, s.slug, s.name, s.phone, 'รังสิต ปทุมธานี (ที่อยู่สมมติ)', s.open, s.fee])
+      await tx.q('insert into branches (id, merchant_id, area_id, slug, name, phone, address, is_open, delivery_fee_satang, lat, lng) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,13.9890,100.6177)', [s.b, s.m, area, s.slug, s.name, s.phone, 'รังสิต ปทุมธานี (ที่อยู่สมมติ)', s.open, s.fee])
       for (let i = 1; i <= s.stoves; i++) await tx.q('insert into equipment (branch_id, code) values ($1,$2)', [s.b, `เตา ${String(i).padStart(2, '0')}`])
       if (s.m !== M.lek) for (let d = -11; d <= 14; d++) for (const t of ['18:00', '19:30']) {
         const at = bangkokAt(shiftDate(bangkokDate(start), d), t)
@@ -75,7 +75,7 @@ export async function placeOrder(db: Db, o: PlaceOptions = {}) {
   const actor = await db.tx(tx => loadActor(tx, o.customer ?? P.ploy))
   const slot = await db.tx(tx => tx.one<{ id: string }>('select id from slots where branch_id = $1 and starts_at = $2', [branch, at]))
   const quote = await db.tx(tx => createQuote(tx, actor, { branchId: branch, slotId: slot.id, items: [{ menuId: o.menu ?? MENU.grill, qty: o.people ?? 4 }], stove: o.stove ?? true, fulfillment: o.delivery === false ? 'pickup' : 'delivery' }))
-  const order = await db.tx(tx => createOrder(tx, actor, { quoteId: quote.quoteId, contact: { name: actor.name, phone: '0800000000', address: 'บ้านเลขที่สมมติ 99 รังสิต' } }, o.key ?? randomUUID(), o.visitor ?? null))
+  const order = await db.tx(tx => createOrder(tx, actor, { quoteId: quote.quoteId, contact: { name: actor.name, phone: '0800000000', address: 'บ้านเลขที่สมมติ 99 รังสิต', pin: { lat: 13.9782, lng: 100.6251 } } }, o.key ?? randomUUID(), o.visitor ?? null))
   return { ...order, quote, actor }
 }
 /** Pays (or fails) through the real signed-webhook path. */

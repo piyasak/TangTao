@@ -1,6 +1,6 @@
 # Implementation and evidence
 
-Last checked: 28 December 2026, Node 22.24, Postgres 16, Chromium. **All provider results below are simulated. This is not evidence of production readiness.**
+Last checked: 30 December 2026, Node 22.24, Postgres 16, Chromium. **All provider results below are simulated. This is not evidence of production readiness.**
 
 ## Status
 
@@ -20,10 +20,10 @@ Last checked: 28 December 2026, Node 22.24, Postgres 16, Chromium. **All provide
 |---|---|
 | `npm run lint` | Pass |
 | `npm run typecheck` | Pass |
-| `npm test` (PGlite) | 67 of 67 pass |
-| `npm run test:pg` (Postgres 16) | 67 of 67 pass |
+| `npm test` (PGlite) | 75 of 75 pass |
+| `npm run test:pg` (Postgres 16) | 75 of 75 pass |
 | `npm run build` | Pass |
-| `playwright test` | 49 of 49 pass |
+| `playwright test` | 55 tests: 54 in one full run, the last after its test was corrected |
 | `npm run demo:reset`, `npm run demo:line` | Pass, by hand; all commands in `docs/line-commands.md` tried |
 | Pilot mode on Postgres with no provider keys | `/demo` and demo login 404, webhooks 503, tick 401 without the right secret |
 | `npm audit --omit=dev` | 0 vulnerabilities |
@@ -73,6 +73,8 @@ Reading the LINE, Stripe and xAI pages on 28 December 2026 led to these fixes:
 
 ## Gaps
 
+- Riders are booked by the store in the rider company's own app. Nothing is booked, priced or paid from here, and a stove's trip back is not arranged either.
+- The map and phone location have not been tried inside the LINE app, and the delivery fee does not change with distance.
 - No real provider has been called. Thai Connect, PromptPay refunds and deposits inside a direct charge still need a sandbox test ([constraints](docs/providers.md)).
 - The daily AI cap is an estimate for one call at a time: a single very long answer can pass it. Set a limit at xAI as well.
 - Creating stores, partners, their logins and payment accounts in pilot is done by SQL; there is no screen.

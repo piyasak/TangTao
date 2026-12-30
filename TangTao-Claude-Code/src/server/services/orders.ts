@@ -1,5 +1,7 @@
 import { z } from 'zod'
+import { CARRIER_KEYS, trackingAllowed } from '@/domain/carriers'
 import { AppError } from '@/domain/errors'
+import { kmTh, metresBetween, pinInput, pinOf } from '@/domain/geo'
 import { canonical } from '@/domain/hash'
 import { nextStatus, type OrderAction, type OrderActor, type OrderStatus } from '@/domain/order-machine'
 import { priceOrder, type Breakdown, type PriceLine } from '@/domain/pricing'
@@ -70,7 +72,7 @@ export async function createQuote(tx: Tx, actor: Actor, input: QuoteInput): Prom
 
 export const orderInput = z.object({
   quoteId: z.uuid(),
-  contact: z.object({ name: z.string().trim().min(1).max(80), phone: z.string().trim().regex(/^0\d{8,9}$/, 'เบอร์โทรไม่ถูกต้อง'), address: z.string().trim().max(400).optional(), note: z.string().trim().max(300).optional() }).strict(),
+  contact: z.object({ name: z.string().trim().min(1).max(80), phone: z.string().trim().regex(/^0\d{8,9}$/, 'เบอร์โทรไม่ถูกต้อง'), address: z.string().trim().max(400).optional(), pin: pinInput.optional(), note: z.string().trim().max(300).optional() }).strict(),
 }).strict()
 
 export interface CreatedOrder { orderId: string; code: string; holdUntil: string; totalSatang: number; replayed: boolean }
@@ -97,7 +99,11 @@ export async function createOrder(tx: Tx, actor: Actor, body: z.infer<typeof ord
   if (canonical(fresh.breakdown) !== canonical(old.breakdown) || canonical(fresh.lines.map(l => [l.menuId, l.unitSatang, l.name])) !== canonical(old.lines.map(l => [l.menuId, l.unitSatang, l.name])))
     throw new AppError('PRICE_CHANGED', 'ราคาเปลี่ยนจากที่เห็น กรุณาตรวจยอดใหม่ก่อนยืนยัน', { differenceSatang: fresh.breakdown.totalSatang - old.breakdown.totalSatang, previousTotalSatang: old.breakdown.totalSatang, totalSatang: fresh.breakdown.totalSatang })
   if (new Date(quote.expires_at) <= now) throw new AppError('QUOTE_EXPIRED', 'ราคานี้หมดเวลาแล้ว กรุณาตรวจยอดอีกครั้ง')
-  if (input.fulfillment === 'delivery' && !body.contact.address) throw new AppError('INVALID', 'กรุณาระบุที่อยู่จัดส่ง')
+  const pin = input.fulfillment === 'delivery' ? body.contact.pin ?? null : null
+  // The written address is the way through when the map cannot load on someone's phone.
+  if (input.fulfillment === 'delivery' && !pin && !body.contact.address) throw new AppError('INVALID', 'กรุณาปักหมุดจุดส่ง')
+  const shop = pinOf(branch)
+  if (pin && shop && metresBetween(pin, shop) > branch.delivery_radius_m) throw new AppError('INVALID', `จุดส่งไกลเกินระยะที่ร้านส่ง (${kmTh(branch.delivery_radius_m)}) เลือกจุดใหม่หรือรับเอง`)
 
   const { left } = await tx.one<{ left: number }>('select app.slots_left($1, $2) as left', [quote.slot_id, now])
   if (left < 1) throw new AppError('SOLD_OUT', 'รอบนี้เพิ่งเต็ม เลือกรอบอื่นได้เลย', { alternatives: await alternatives(tx, branch.id, quote.slot_id, input.stove, now) })
@@ -126,7 +132,7 @@ export async function createOrder(tx: Tx, actor: Actor, body: z.infer<typeof ord
        channel, fee_bp, affiliate_share_bp, agency_share_bp, snapshot, hold_until, slot_at, created_at)
      values ('TT' || nextval('order_code_seq'), $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18,$19,$20) returning id, code`,
     [actor.id, branch.merchant_id, branch.id, quote.slot_id, quote.id, key, b.diners, input.fulfillment, b.foodSatang, b.deliverySatang, b.depositSatang, b.totalSatang, channel, feeBp, affiliateBp, agencyBp, JSON.stringify(fresh), holdUntil, new Date(fresh.slotAt), now])
-  await tx.q('insert into order_contacts (order_id, recipient_name, phone, address, note) values ($1,$2,$3,$4,$5)', [order.id, body.contact.name, body.contact.phone, input.fulfillment === 'delivery' ? body.contact.address : null, body.contact.note || null])
+  await tx.q('insert into order_contacts (order_id, recipient_name, phone, address, note, lat, lng) values ($1,$2,$3,$4,$5,$6,$7)', [order.id, body.contact.name, body.contact.phone, input.fulfillment === 'delivery' ? body.contact.address || null : null, body.contact.note || null, pin?.lat ?? null, pin?.lng ?? null])
   for (const l of fresh.lines) await tx.q('insert into order_lines (order_id, menu_id, menu_version, name, qty, unit_satang, line_satang) values ($1,$2,$3,$4,$5,$6,$7)', [order.id, l.menuId, l.menuVersion, l.name, l.qty, l.unitSatang, l.qty * l.unitSatang])
   await tx.q(`insert into holds (order_id, branch_id, slot_id, equipment_id, during, status, expires_at) values ($1,$2,$3,$4,tstzrange($5,$6),'held',$7)`, [order.id, branch.id, quote.slot_id, equipmentId, window[0], window[1], holdUntil])
   await tx.q(`insert into payments (order_id, provider, amount_satang, created_at) values ($1,$2,$3,$4)`, [order.id, config().payments.provider, b.totalSatang, now])
@@ -204,6 +210,36 @@ export async function transitionOrder(tx: Tx, actor: Actor, orderId: string, bod
   await audit(tx, { actorId: actor.id, actorType: 'user', action: `order.${body.action}`, targetType: 'order', targetId: o.id, reason, before: { status: o.status }, after: { status: to }, at: now })
   return { orderId: o.id, status: to, version: o.version + 1 }
 }
+
+export const dispatchInput = z.object({ carrier: z.enum(CARRIER_KEYS), trackingUrl: z.string().trim().max(500).optional() }).strict()
+
+/** The store says who carries the food. This records the choice; booking and paying a rider happens in the rider company's app. */
+export async function dispatchOrder(tx: Tx, actor: Actor, orderId: string, body: z.infer<typeof dispatchInput>) {
+  const o = await lockOrder(tx, orderId)
+  if (!managesBranch(actor, o.branch_id)) throw new AppError('NOT_FOUND', 'ไม่พบออเดอร์')
+  if (o.fulfillment !== 'delivery') throw new AppError('INVALID', 'ออเดอร์นี้ลูกค้ามารับเอง')
+  if (!['accepted', 'preparing', 'ready'].includes(o.status)) throw new AppError('CONFLICT', 'เลือกวิธีส่งได้หลังรับออเดอร์และก่อนส่งมอบ')
+  if (body.trackingUrl && !trackingAllowed(body.carrier, body.trackingUrl)) throw new AppError('INVALID', 'ลิงก์ติดตามต้องเป็นลิงก์จากบริษัทส่งที่เลือก')
+  const now = await clock(tx)
+  const old = await tx.one('select carrier from order_contacts where order_id = $1', [orderId])
+  await tx.q('update order_contacts set carrier = $2, tracking_url = $3, dispatched_at = $4 where order_id = $1', [orderId, body.carrier, body.trackingUrl || null, now])
+  // The link shows where the customer lives, so only the company's name goes into the history and the audit log.
+  if (old.carrier !== body.carrier) await orderEvent(tx, orderId, 'dispatch', old.carrier, body.carrier, actor.id, 'merchant', null, now)
+  await audit(tx, { actorId: actor.id, actorType: 'user', action: 'order.dispatch', targetType: 'order', targetId: orderId, reason: null, before: { carrier: old.carrier }, after: { carrier: body.carrier, tracked: !!body.trackingUrl }, at: now })
+  return { orderId, carrier: body.carrier }
+}
+
+/** What this customer used last time, so nobody types it twice. Reads only their own orders. */
+export async function lastContact(tx: Tx, customerId: string) {
+  const from = 'from order_contacts c join orders o on o.id = c.order_id where o.customer_id = $1'
+  const who = await tx.maybe(`select c.recipient_name, c.phone ${from} order by o.created_at desc, o.id limit 1`, [customerId])
+  const where = await tx.maybe(`select c.address, c.lat, c.lng ${from} and o.fulfillment = 'delivery' order by (c.lat is not null) desc, o.created_at desc, o.id limit 1`, [customerId])
+  return { name: (who?.recipient_name ?? null) as string | null, phone: (who?.phone ?? '') as string, address: (where?.address ?? '') as string, pin: pinOf(where) }
+}
+/** The last meal this customer actually received or is waiting for. */
+export const lastMeal = (tx: Tx, customerId: string) => tx.maybe(
+  `select o.diners, o.fulfillment, o.snapshot->>'stove' = 'true' as stove, m.id as menu_id, a.slug as area from orders o join branches b on b.id = o.branch_id join areas a on a.id = b.area_id join order_lines l on l.order_id = o.id join menus m on m.id = l.menu_id and m.kind = 'set' and m.active
+   where o.customer_id = $1 and o.status not in ('cancelled','awaiting_payment') order by o.created_at desc, l.unit_satang desc limit 1`, [customerId])
 
 async function onDelivered(tx: Tx, o: Row, now: Date) {
   const h = await tx.one('select * from holds where order_id = $1 for update', [o.id])

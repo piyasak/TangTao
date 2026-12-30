@@ -83,7 +83,7 @@ function StepUp({ open, onClose, onDone }: { open: boolean; onClose: () => void;
 }
 
 /** A button that asks for a reason (and optional extra fields) before it acts. */
-export function ReasonButton({ label, title, description, url, body, tone = 'plain', confirm, extra, className, disabled }: { label: ReactNode; title: string; description?: string; url: string; body: Record<string, unknown>; tone?: 'chili' | 'herb' | 'plain' | 'danger'; confirm?: string; extra?: { name: string; label: string; hint?: string }; className?: string; disabled?: boolean }) {
+export function ReasonButton({ label, title, description, url, body, tone = 'plain', confirm, extra, presets, className, disabled }: { label: ReactNode; title: string; description?: string; url: string; body: Record<string, unknown>; tone?: 'chili' | 'herb' | 'plain' | 'danger'; confirm?: string; extra?: { name: string; label: string; hint?: string }; presets?: string[]; className?: string; disabled?: boolean }) {
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [more, setMore] = useState('')
@@ -94,6 +94,7 @@ export function ReasonButton({ label, title, description, url, body, tone = 'pla
       <Sheet open={open} onOpenChange={setOpen} title={title} description={description} side="center">
         <form className="space-y-3" onSubmit={e => { e.preventDefault(); void run(url, { ...body, reason, ...(extra ? { [extra.name]: more } : {}) }, { onOk: () => { setOpen(false); setReason(''); setMore('') } }) }}>
           {extra && <Field label={extra.label} hint={extra.hint}><input className={inputStyle} required value={more} onChange={e => setMore(e.target.value)} /></Field>}
+          {presets && <div className="flex flex-wrap gap-2">{presets.map(p => <Button key={p} aria-pressed={reason === p} className={reason === p ? 'border-chili bg-chili-soft' : undefined} onClick={() => setReason(p)}>{p}</Button>)}</div>}
           <Field label="เหตุผล"><textarea className={inputStyle} rows={3} required minLength={3} maxLength={300} value={reason} onChange={e => setReason(e.target.value)} /></Field>
           <ErrorNote error={error} />
           <Button type="submit" tone={tone === 'plain' ? 'herb' : tone} full disabled={pending}><Busy on={pending}>{confirm ?? title}</Busy></Button>

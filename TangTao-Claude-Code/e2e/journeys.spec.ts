@@ -43,8 +43,9 @@ test('T10 from order to closed return, across customer and store, surviving a re
 
   await login(page, 'merchant'); await page.goto('/merchant')
   const card = page.locator(`[data-order=${code}]`)
-  for (const [now, then] of [['รับออเดอร์', 'เริ่มเตรียม'], ['เริ่มเตรียม', 'เตรียมเสร็จแล้ว'], ['เตรียมเสร็จแล้ว', 'ยืนยันส่งมอบ'], ['ยืนยันส่งมอบ', 'บันทึกว่ารับเตาคืนแล้ว'], ['บันทึกว่ารับเตาคืนแล้ว', 'ตรวจสภาพเตา']] as const) {
+  for (const [now, then] of [['รับออเดอร์', 'เริ่มเตรียม'], ['เริ่มเตรียม', 'เตรียมเสร็จแล้ว'], ['เตรียมเสร็จแล้ว', 'เลือกวิธีส่ง'], ['เลือกวิธีส่ง', 'ยืนยันส่งมอบ'], ['ยืนยันส่งมอบ', 'บันทึกว่ารับเตาคืนแล้ว'], ['บันทึกว่ารับเตาคืนแล้ว', 'ตรวจสภาพเตา']] as const) {
     await card.getByRole('button', { name: now, exact: true }).click()
+    if (now === 'เลือกวิธีส่ง') await page.getByRole('dialog').getByRole('button', { name: 'ร้านส่งเอง' }).click()
     await expect(card.getByRole('button', { name: then, exact: true })).toBeVisible()
   }
   await card.getByRole('button', { name: 'ตรวจสภาพเตา' }).click()

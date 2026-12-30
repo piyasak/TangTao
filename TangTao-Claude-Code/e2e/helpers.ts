@@ -3,7 +3,12 @@ import { B, LINE_FOUNDER, M, MENU, P } from '../src/server/demo/fixtures'
 import { ORIGIN } from './ports'
 export { B, LINE_FOUNDER, M, MENU, P }
 export { ORIGIN }
-export const test = base.extend({ baseURL: async ({}, provide) => { await provide(ORIGIN) } })
+/** A blank map, so tests never depend on, or load, the public map service. */
+const BLANK_MAP = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#e8efe4' } }] }
+export const test = base.extend({
+  baseURL: async ({}, provide) => { await provide(ORIGIN) },
+  context: async ({ context }, provide) => { if (!process.env.SHOTS) await context.route('https://tiles.openfreemap.org/**', r => r.fulfill({ json: BLANK_MAP })); await provide(context) },
+})
 export { expect }
 export const WIDTHS = [360, 390, 768, 1440] as const
 const post = (r: APIRequestContext, data: unknown) => r.post('/api/demo', { data, headers: { origin: ORIGIN }, timeout: 30_000 })
@@ -29,9 +34,9 @@ export async function buy(page: Page, set: string, opts: { people?: number; pick
   await page.goto(`/shop?${u}`)
   await page.locator('article, li, section').filter({ has: page.getByRole('heading', { name: set, exact: true }) }).last().getByRole('link', { name: 'เลือกชุดนี้' }).click()
   await page.waitForURL('**/checkout?*')
-  await page.getByLabel('ชื่อผู้รับ').fill('ลูกค้าทดลอง')
-  await page.getByLabel('เบอร์โทร').fill('0800000000')
-  if (!opts.pickup) await page.getByLabel('ที่อยู่จัดส่ง').fill('99/9 หมู่บ้านสมมติ')
+  // Both demo customers have ordered before, so their phone and pin are already filled in.
+  await expect(page.getByText('0800000000')).toBeVisible()
+  if (!opts.pickup) await expect(page.getByRole('button', { name: 'เปลี่ยนจุดส่ง' })).toBeVisible()
 }
 export async function pay(page: Page) {
   await page.waitForURL('**/pay/demo/*')

@@ -2,6 +2,7 @@ import { CheckCircle2, Circle } from 'lucide-react'
 import { ActionButton } from '@/components/action'
 import { Badge, Card, Empty, Money, Notice, PageTitle, StatusBadge } from '@/components/ui'
 import { CATEGORY_TH, MERCHANT_STATUS_TH } from '@/domain/labels'
+import { BANGKOK, pinOf } from '@/domain/geo'
 import { bangkokDate, dateTimeTh, shiftDate } from '@/domain/time'
 import { getDb } from '@/server/db'
 import { now, pageActor, readAs } from '@/server/page'
@@ -31,7 +32,7 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
       <div className="grid gap-4 xl:grid-cols-2">
         <Card ops><h2 className="mb-2 text-[1.1875rem] font-semibold">พร้อมเปิดขายหรือยัง</h2><ul className="space-y-2">{list.map(([k, t]) => <li key={k} className="flex gap-2">{ready[k] ? <CheckCircle2 aria-label="เสร็จแล้ว" className="mt-0.5 size-5 shrink-0 text-herb" /> : <Circle aria-label="ยังไม่เสร็จ" className="mt-0.5 size-5 shrink-0 text-muted" />}{t}</li>)}</ul>
           {['draft', 'changes_requested'].includes(b.merchant_status) && <div className="mt-4"><ActionButton full url={url} body={{ action: 'submit' }}>ส่งให้ผู้ดูแลตรวจ</ActionButton></div>}</Card>
-        <Card ops><h2 className="mb-2 text-[1.1875rem] font-semibold">ข้อมูลร้าน</h2><ProfileForm url={url} b={{ version: b.version, name: b.name, phone: b.phone, address: b.address, fee: b.delivery_fee_satang, deposit: b.deposit_satang, delivery: b.delivery_enabled, pickup: b.pickup_enabled, returnTime: String(b.return_time).slice(0, 5) }} /></Card>
+        <Card ops><h2 className="mb-2 text-[1.1875rem] font-semibold">ข้อมูลร้าน</h2><ProfileForm url={url} b={{ version: b.version, name: b.name, phone: b.phone, address: b.address, fee: b.delivery_fee_satang, deposit: b.deposit_satang, delivery: b.delivery_enabled, pickup: b.pickup_enabled, returnTime: String(b.return_time).slice(0, 5), pin: pinOf(b), radiusM: b.delivery_radius_m, center: pinOf({ lat: b.area_lat, lng: b.area_lng }) ?? BANGKOK }} /></Card>
         <Card ops><div className="mb-2 flex items-center justify-between gap-2"><h2 className="text-[1.1875rem] font-semibold">เมนู</h2><MenuForm url={url} /></div>
           {d.menus.length ? <ul className="divide-y divide-line">{d.menus.map(m => <li key={m.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="font-medium">{m.name}</p><p className="text-label text-muted"><Money satang={m.price_satang} /> {m.kind === 'set' ? `ต่อคน · ${CATEGORY_TH[m.category]} · ${m.grams_per_person} กรัม` : 'ต่อชิ้น · ของเพิ่ม'}</p>{!m.active && <Badge>ปิดขาย</Badge>}</div><MenuForm url={url} m={{ id: m.id, version: m.version, category: m.category, kind: m.kind, name: m.name, description: m.description, price: m.price_satang, grams: m.grams_per_person, active: m.active }} /></li>)}</ul> : <Empty title="ยังไม่มีเมนู">เริ่มจากชุดที่ขายดีที่สุดหนึ่งชุด</Empty>}</Card>
         <Card ops><h2 className="mb-2 text-[1.1875rem] font-semibold">รอบขายและความจุ</h2><SlotForm url={url} today={bangkokDate(at)} tomorrow={shiftDate(bangkokDate(at), 1)} />
