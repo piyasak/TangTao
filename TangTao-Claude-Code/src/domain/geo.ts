@@ -14,5 +14,12 @@ export function metresBetween(a: Pin, b: Pin): number {
   return Math.round(2 * 6_371_000 * Math.asin(Math.sqrt(h)))
 }
 export const kmTh = (m: number) => `${(m / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })} กม.`
+/** How far a store is, in the groups a customer thinks in. */
+export const RANGES = [{ key: 'r1', upTo: 1000, label: 'ไม่เกิน 1 กม.' }, { key: 'r2', upTo: 2000, label: '1–2 กม.' }, { key: 'r5', upTo: 5000, label: '2–5 กม.' }, { key: 'far', upTo: Infinity, label: 'เกิน 5 กม.' }] as const
+export function byRange<T extends { distanceM: number | null }>(items: T[]): { key: string; label: string; items: T[] }[] {
+  const known = RANGES.map((r, i) => ({ key: r.key as string, label: r.label as string, items: items.filter(o => o.distanceM !== null && o.distanceM <= r.upTo && o.distanceM > (RANGES[i - 1]?.upTo ?? -1)) }))
+  const unknown = items.filter(o => o.distanceM === null)
+  return unknown.length ? [...known, { key: 'unknown', label: 'ยังไม่ทราบระยะ', items: unknown }] : known
+}
 export const mapsLink = (p: Pin) => `https://www.google.com/maps/search/?api=1&query=${p.lat}%2C${p.lng}`
 export const navigateLink = (p: Pin) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat}%2C${p.lng}`
