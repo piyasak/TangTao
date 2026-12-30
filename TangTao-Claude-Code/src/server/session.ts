@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { cookies } from 'next/headers'
 import { cache } from 'react'
 import { AppError } from '@/domain/errors'
+import { type Pin, pinInput } from '@/domain/geo'
 import { sha256 } from '@/domain/hash'
 import { config, DEMO_PIN, isDemo } from './config'
 import { type Actor, audit, loadActor } from './core'
@@ -76,3 +77,14 @@ export async function ensureVisitor(): Promise<string> {
   ;(await cookies()).set(VISITOR, id, { ...cookieOptions, maxAge: 30 * 86_400 })
   return id
 }
+
+const NEAR = 'tt_near'
+/** Where to measure distance from. Rounded to about 100 m: enough to sort stores, not enough to find a door. */
+export async function saveNear(pin: Pin) { (await cookies()).set(NEAR, `${pin.lat.toFixed(3)},${pin.lng.toFixed(3)}`, { ...cookieOptions, maxAge: 7 * 86_400 }) }
+export async function readNear(): Promise<Pin | null> {
+  const [lat, lng] = ((await cookies()).get(NEAR)?.value ?? '').split(',')
+  const p = lat && lng ? pinInput.safeParse({ lat: Number(lat), lng: Number(lng) }) : null
+  return p?.success ? p.data : null
+}
+/** Signing out on a shared phone must not leave the last person's place behind. */
+export async function clearNear() { (await cookies()).delete(NEAR) }

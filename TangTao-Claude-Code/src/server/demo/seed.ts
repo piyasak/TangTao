@@ -25,6 +25,8 @@ export async function resetDemo(db: Db) {
   await seedDemo(db)
 }
 
+/** Different distances from the demo customers' saved pin: about 0.6 and 3.4 km. The rest are 1.4 km away. */
+const PLACE: Record<string, [number, number]> = { 'shabu-baansuan': [13.9800, 100.6200], 'jaewhon-lungnuad': [14.0080, 100.6300] }
 /** Stores, people and menus only: enough for isolated tests. */
 export async function seedBase(db: Db) {
   await setClock(db, start)
@@ -43,7 +45,7 @@ export async function seedBase(db: Db) {
     for (const s of stores) {
       await tx.q('insert into merchants (id, name, contact_phone, status, last_active_at, created_at) values ($1,$2,$3,$4,$5,$6)', [s.m, s.name, s.phone, s.status, new Date(start.getTime() - s.active * DAY), new Date(start.getTime() - 20 * DAY)])
       await tx.q(`insert into merchant_payment_accounts (merchant_id, external_account_id, status) values ($1,$2,$3)`, [s.m, `acct_mock_${s.slug}`, s.pay ? 'ready' : 'not_ready'])
-      await tx.q('insert into branches (id, merchant_id, area_id, slug, name, phone, address, is_open, delivery_fee_satang, lat, lng) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,13.9890,100.6177)', [s.b, s.m, area, s.slug, s.name, s.phone, 'รังสิต ปทุมธานี (ที่อยู่สมมติ)', s.open, s.fee])
+      await tx.q('insert into branches (id, merchant_id, area_id, slug, name, phone, address, is_open, delivery_fee_satang, lat, lng) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)', [s.b, s.m, area, s.slug, s.name, s.phone, 'รังสิต ปทุมธานี (ที่อยู่สมมติ)', s.open, s.fee, ...(PLACE[s.slug] ?? [13.9890, 100.6177])])
       for (let i = 1; i <= s.stoves; i++) await tx.q('insert into equipment (branch_id, code) values ($1,$2)', [s.b, `เตา ${String(i).padStart(2, '0')}`])
       if (s.m !== M.lek) for (let d = -11; d <= 14; d++) for (const t of ['18:00', '19:30']) {
         const at = bangkokAt(shiftDate(bangkokDate(start), d), t)

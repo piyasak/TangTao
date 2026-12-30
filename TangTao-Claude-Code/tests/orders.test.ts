@@ -10,6 +10,7 @@ import { ticketAction } from '@/server/services/admin'
 import { returnAction } from '@/server/services/returns'
 import { ingestPaymentWebhook } from '@/server/services/payments'
 import { checkoutFixture, paymentProvider, signFixture } from '@/server/adapters/payments'
+import { byRange } from '@/domain/geo'
 import { searchCatalog } from '@/server/services/catalog'
 import { merchantConfig } from '@/server/services/partners'
 import { actorOf, at, steppedUp, testDb } from './helpers'
@@ -269,6 +270,16 @@ describe('T10 delivery to closed case', () => {
 })
 
 describe('catalog', () => {
+  it('groups stores by distance and refuses only deliveries beyond the store’s range', async () => {
+    const at = (m: number | null) => ({ distanceM: m })
+    expect(byRange([1000, 1001, 2000, 2001, 5000, 5001, 0].map(at)).map(g => g.items.map(o => o.distanceM))).toEqual([[1000, 0], [1001, 2000], [2001, 5000], [5001]])
+    expect(byRange([at(null)]).at(-1)).toMatchObject({ key: 'unknown' })
+    const find = (fulfillment: 'delivery' | 'pickup', near: { lat: number; lng: number } | null) => db.tx(tx => searchCatalog(tx, { people: 2, fulfillment, stove: false, near })).then(r => r.options)
+    expect((await find('delivery', null)).every(o => o.distanceM === null && o.unavailable !== 'too_far')).toBe(true)
+    const bangkok = { lat: 13.7563, lng: 100.5018 }
+    expect((await find('delivery', bangkok)).map(o => o.unavailable)).toContain('too_far'); expect((await find('pickup', bangkok)).map(o => o.unavailable)).not.toContain('too_far')
+    const near = (await find('pickup', { lat: 13.98, lng: 100.62 })).filter(o => !o.unavailable).map(o => o.distanceM!); expect(near).toEqual([...near].sort((a, b) => a - b))
+  })
   it('ranks by per-person price, flags budget, and suggests the next usable round', async () => {
     await resetDemo(db)
     const q = { people: 4, fulfillment: 'delivery' as const, stove: true }
