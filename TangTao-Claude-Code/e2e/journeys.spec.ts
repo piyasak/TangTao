@@ -189,9 +189,9 @@ test('a deposit left undecided for two hours shows as a reminder on the founder�
   await expect(page.locator('[data-order=TT107]').getByRole('button', { name: 'ทำความสะอาดเสร็จ พร้อมใช้' })).toBeVisible()
   await login(page, 'founder'); await page.goto('/admin')
   await expect(page.getByRole('link', { name: /TT107 ตรวจเตาผ่านแล้ว/ })).toBeVisible()
-  await expect(page.getByText('มัดจำรออนุมัติคืน 1 รายการ')).toHaveCount(0)
+  await expect(page.getByText('เงินรออนุมัติคืน 1 รายการ')).toHaveCount(0)
   await advance(page, 60); await advance(page, 60); await page.reload()
-  await expect(page.getByText('มัดจำรออนุมัติคืน 1 รายการ')).toBeVisible()
+  await expect(page.getByText('เงินรออนุมัติคืน 1 รายการ')).toBeVisible()
   await page.getByRole('link', { name: 'เปิดรายการที่รอนานสุด' }).click()
   await expect(page.getByRole('heading', { name: /TT107 ตรวจเตาผ่านแล้ว/ })).toBeVisible()
 })
@@ -216,6 +216,7 @@ test('store rejects a paid order; the customer sees why and the founder approves
   await expect(page.getByText('฿726').first()).toBeVisible()
   await page.locator('form').getByRole('button', { name: /ชำระ|จ่าย|ยืนยัน/ }).last().click(); await pay(page)
   await expect(page.getByText('รอร้านรับออเดอร์').first()).toBeVisible()
+  await expect(page.getByRole('list', { name: 'ความคืบหน้า' }).getByRole('listitem')).toHaveText(['ร้านรับ', 'กำลังทำ', 'พร้อมส่ง', 'ส่งแล้ว']); await expect(page.getByText(/^วันนี้ \d\d\.\d\d น\.$/)).toBeInViewport()
   const url = page.url(), code = (await page.locator('main').innerText()).match(/TT\d+/)![0]
   await login(page, 'merchant'); await page.goto('/merchant')
   await page.locator(`[data-order=${code}]`).getByRole('button', { name: 'ปฏิเสธออเดอร์' }).click()
@@ -223,10 +224,9 @@ test('store rejects a paid order; the customer sees why and the founder approves
   await expect(page.locator(`[data-order=${code}]`)).toHaveCount(0)
   await login(page, 'customer'); await page.goto(url); await expect(page.getByText(/วัตถุดิบหมด/).first()).toBeVisible()
   await login(page, 'founder'); await page.goto('/admin'); await page.getByRole('link', { name: new RegExp(code) }).click()
-  await page.locator('form').getByLabel('เหตุผล').fill('ร้านปฏิเสธ'); await page.getByRole('button', { name: 'สร้างข้อเสนอเพื่อตรวจ' }).click()
-  await page.waitForURL('**/approvals/*'); await expect(page.getByText('฿726').first()).toBeVisible()
-  await page.getByLabel('เหตุผลของการตัดสินใจ').fill('คืนเต็มจำนวน'); await page.getByRole('button', { name: 'อนุมัติข้อเสนอนี้' }).click(); await stepUp(page)
-  await expect(page.getByText('ทำตามข้อเสนอสำเร็จ')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('ยกเลิกเพราะ: วัตถุดิบหมด')).toBeVisible()
+  await page.getByRole('button', { name: 'อนุมัติคืน ฿726' }).click(); await stepUp(page) // no reason to type, but never without the PIN
+  await expect(page.getByText('ปิดเคสแล้ว')).toBeVisible({ timeout: 15_000 })
   await login(page, 'customer'); await page.goto(url); await expect(page.getByText('คืนเงินสำเร็จ').first()).toBeVisible()
 })
 test('founder replays a dead job, closes a report, records an outside transfer, and pauses a store', async ({ page }) => {

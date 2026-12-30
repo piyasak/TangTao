@@ -4,7 +4,7 @@ import { applyBp } from '@/domain/money'
 import { dateTimeTh } from '@/domain/time'
 import { paymentProvider, type PaymentEvent, verifyPaymentEvent } from '../adapters/payments'
 import { config } from '../config'
-import { type Actor, audit, enqueueJob, enqueueMessage, openTicket } from '../core'
+import { type Actor, audit, enqueueJob, enqueueMessage, openTicket, tellFounderRefund } from '../core'
 import { alertNewOrder } from './store-alerts'
 import { clock, type Db, type Row, type Tx } from '../db'
 import { lockOrder, orderEvent, requestRefund } from './orders'
@@ -60,6 +60,7 @@ async function applyEvent(tx: Tx, e: PaymentEvent, now: Date): Promise<string> {
 
   const ref = e.object.paymentId ? await tx.maybe<{ order_id: string }>('select order_id from payments where id::text = $1', [e.object.paymentId]) : null
   if (!ref) {
+    if (failed) return 'ignored_unmatched' // no money arrived, so there is nothing to look for
     await openTicket(tx, { kind: 'unmatched_payment', severity: 1, title: 'มีเงินเข้าที่ไม่ตรงกับออเดอร์ใด', dedupeKey: `unmatched:${e.id}`, detail: { eventId: e.id, amount: e.object.amount }, at: now })
     return 'unmatched'
   }
@@ -89,8 +90,9 @@ async function applyEvent(tx: Tx, e: PaymentEvent, now: Date): Promise<string> {
       await orderEvent(tx, o.id, 'status', 'awaiting_payment', 'cancelled', null, 'system', 'หมดเวลาชำระเงิน', now)
     }
     await postEntry(tx, { order: o, kind: 'late_payment', key: `payment:${p.id}`, at: now, lines: [{ account: 'processor_clearing', component: 'cash', amount: p.amount_satang }, { account: 'suspense', component: 'late_payment', amount: -p.amount_satang }] })
-    await requestRefund(tx, { orderId: o.id, food: o.food_satang, delivery: o.delivery_satang, deposit: o.deposit_satang, reason: 'เงินเข้าหลังหมดเวลาจอง', key: `late:${p.id}`, requestedBy: null, at: now })
-    await openTicket(tx, { kind: 'late_payment', severity: 2, title: `${o.code} เงินเข้าหลังหมดเวลาจอง`, dedupeKey: `refund:${o.id}`, orderId: o.id, merchantId: o.merchant_id, branchId: o.branch_id, detail: { amount: p.amount_satang }, at: now })
+    const refundId = await requestRefund(tx, { orderId: o.id, food: o.food_satang, delivery: o.delivery_satang, deposit: o.deposit_satang, reason: 'เงินเข้าหลังหมดเวลาจอง', key: `late:${p.id}`, requestedBy: null, at: now })
+    const t = await openTicket(tx, { kind: 'late_payment', severity: 2, title: `${o.code} เงินเข้าหลังหมดเวลาจอง`, dedupeKey: `refund:${o.id}`, orderId: o.id, merchantId: o.merchant_id, branchId: o.branch_id, detail: { amount: p.amount_satang, refundId }, at: now })
+    if (t.created) await tellFounderRefund(tx, { ticketId: t.id, code: o.code, satang: p.amount_satang, reason: 'เงินเข้าหลังหมดเวลาจอง', at: now })
     return 'late_held'
   }
   await confirmPaid(tx, o, p, now)

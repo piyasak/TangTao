@@ -5,7 +5,7 @@ import { B, LINK, M, MENU, P } from '@/server/demo/fixtures'
 import { runTick, runWorker } from '@/server/services/jobs'
 import { createOrder, createQuote, transitionOrder } from '@/server/services/orders'
 import { closeStatements, recordCommissionPaid } from '@/server/services/finance'
-import { createProposal, decideProposal } from '@/server/services/proposals'
+import { approveRefund, createProposal, decideProposal } from '@/server/services/proposals'
 import { ticketAction } from '@/server/services/admin'
 import { returnAction } from '@/server/services/returns'
 import { ingestPaymentWebhook } from '@/server/services/payments'
@@ -113,6 +113,10 @@ describe('T04 payment webhooks', () => {
     await payOrder(db, o.orderId, 'fail')
     expect(await one('select o.status, p.status as pay from orders o join payments p on p.order_id = o.id where o.id = $1', [o.orderId])).toEqual({ status: 'awaiting_store', pay: 'paid' })
     expect(await count('journal_entries where order_id = $1', [o.orderId])).toBe(1)
+  })
+  it('a failed payment that belongs to no order opens no case; money that does, opens one', async () => {
+    const send = async (type: 'payment_intent.payment_failed' | 'checkout.session.completed', n: string) => { const { body, signature } = signFixture(checkoutFixture({ paymentId: 'nobody', amount: 2000, account: 'acct_mock_krua-lomwong', eventId: `evt_stray_${n}`, type })); await ingestPaymentWebhook(db, body, signature); await runWorker(db); return count('tickets where dedupe_key = $1', [`unmatched:evt_stray_${n}`]) }
+    expect(await send('payment_intent.payment_failed', 'a')).toBe(0); expect(await send('checkout.session.completed', 'b')).toBe(1)
   })
   it('two workers processing the same event at once still post one entry', async () => {
     const o = await placeOrder(db, { stove: false })
@@ -266,6 +270,37 @@ describe('T10 delivery to closed case', () => {
     await act({ action: 'clean' })
     expect(await one('select e.condition, h.status from holds h join equipment e on e.id = h.equipment_id where h.order_id = $1', [o.orderId])).toEqual({ condition: 'ready', status: 'released' })
     expect(await count('order_events where order_id = $1', [o.orderId])).toBeGreaterThan(8)
+  })
+})
+
+describe('refund after a cancellation', () => {
+  it('tells the founder once, and one approval with step-up returns the exact amount once', async () => {
+    const o = await placeOrder(db, { stove: false, date: '2027-01-03' }); await payOrder(db, o.orderId)
+    const store = await actorOf(db, P.somchai); const row = await one('select id, code, version from orders where id = $1', [o.orderId])
+    await db.tx(tx => transitionOrder(tx, store, row.id, { version: row.version, action: 'reject', reason: 'วัตถุดิบหมด' }))
+    const r = await one('select id, total_satang, status from refunds where order_id = $1', [o.orderId]); expect(r.status).toBe('requested')
+    const t = await one(`select id from tickets where order_id = $1 and kind = 'refund_required'`, [o.orderId])
+    const msg = await one('select channel, body from outbox where dedupe_key = $1', [`refund-waiting:${t.id}`])
+    expect(msg.channel).toBe('line_founder'); expect(msg.body).toContain(row.code); expect(msg.body).toContain('วัตถุดิบหมด'); expect(msg.body).not.toContain('0800000000')
+    const version = async () => (await one('select version from payments where order_id = $1', [o.orderId])).version as number
+    const body = { totalSatang: r.total_satang as number, paymentVersion: await version() }
+    const go = (who: Awaited<ReturnType<typeof actorOf>>, b = body) => db.tx(tx => approveRefund(tx, who, r.id, b))
+    await expect(go(await actorOf(db, P.founder))).rejects.toMatchObject({ code: 'STEP_UP_REQUIRED' })
+    await expect(go(await steppedUp(db, P.somchai))).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    const f = await steppedUp(db, P.founder)
+    await expect(go(f, { ...body, totalSatang: body.totalSatang - 100 })).rejects.toMatchObject({ code: 'STALE_VERSION' })
+    expect((await Promise.allSettled([go(f), go(f)])).map(x => x.status).sort()).toEqual(['fulfilled', 'rejected'])
+    await runWorker(db)
+    expect(await one('select p.status, r.status as refund from payments p join refunds r on r.payment_id = p.id where p.order_id = $1', [o.orderId])).toEqual({ status: 'refunded', refund: 'succeeded' })
+    expect((await one('select status from tickets where id = $1', [t.id])).status).toBe('resolved')
+    expect(await count(`proposals where payload->>'refundId' = $1`, [r.id])).toBe(1); expect(Object.values(await accounts(o.orderId)).every(v => v === 0)).toBe(true)
+    await expect(go(f)).rejects.toMatchObject({ code: 'CONFLICT' })
+  })
+  it('does not take the short way for a returned deposit, which needs the photos checked', async () => {
+    const r = await db.tx(tx => tx.maybe(`select r.id, r.total_satang, p.version from refunds r join payments p on p.id = r.payment_id join orders o on o.id = r.order_id where o.status <> 'cancelled' limit 1`))
+    const f = await steppedUp(db, P.founder)
+    if (!r) throw new Error('expected an earlier test to leave one')
+    await expect(db.tx(tx => approveRefund(tx, f, r.id, { totalSatang: r.total_satang, paymentVersion: r.version }))).rejects.toMatchObject({ code: 'CONFLICT' })
   })
 })
 

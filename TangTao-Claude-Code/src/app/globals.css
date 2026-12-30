@@ -23,3 +23,7 @@
 @utility tnum { font-variant-numeric: tabular-nums; }
 @utility safe-bottom { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+
+/* Bottom tabs on phones: clear of the home indicator, and focused fields never hide behind them. */
+.tabs-bottom { padding-bottom: env(safe-area-inset-bottom); }
+@media (width < 64rem) { html:has([data-tabs]) { scroll-padding-bottom: 6rem; } }

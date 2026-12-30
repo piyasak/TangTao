@@ -110,6 +110,29 @@ export async function decideProposal(tx: Tx, actor: Actor, id: string, body: z.i
   return { auditId, jobId }
 }
 
+export const approveRefundInput = z.object({ totalSatang: satang, paymentVersion: z.number().int() }).strict()
+/**
+ * One approval for a refund the app itself worked out when an order was cancelled. It writes the same proposal and
+ * decision as the two-page route, with the same step-up and checks, bound to the amount shown on the page.
+ */
+export async function approveRefund(tx: Tx, founder: Actor, refundId: string, body: z.infer<typeof approveRefundInput>) {
+  requireRole(founder, 'founder'); requireStepUp(founder)
+  const ref = z.uuid().safeParse(refundId).success ? await tx.maybe<{ order_id: string }>('select order_id from refunds where id = $1', [refundId]) : null
+  if (!ref) throw new AppError('NOT_FOUND', 'ไม่พบคำขอคืนเงิน')
+  const o = await lockOrder(tx, ref.order_id) // two taps, or two tabs, are decided one after the other
+  const r = await tx.one('select * from refunds where id = $1', [refundId])
+  const pay = await tx.one<{ version: number }>('select version from payments where id = $1', [r.payment_id])
+  if (o.status !== 'cancelled' || r.status !== 'requested' || await tx.maybe(`select 1 from proposals where action = 'refund' and payload->>'refundId' = $1 and status in ('approved', 'executing')`, [refundId])) throw new AppError('CONFLICT', 'คำขอนี้ถูกตัดสินไปแล้ว')
+  if (r.total_satang !== body.totalSatang || pay.version !== body.paymentVersion) throw new AppError('STALE_VERSION', 'ยอดเปลี่ยนไปแล้ว ตรวจอีกครั้ง')
+  const t = await tx.maybe<{ id: string }>(`select id from tickets where order_id = $1 and detail->>'refundId' = $2 and status <> 'resolved' limit 1`, [o.id, refundId])
+  const reason = `คืนหลังยกเลิก: ${r.reason}`.slice(0, 300)
+  const { proposalId } = await createProposal(tx, founder, { action: 'refund', reason, ...(t ? { ticketId: t.id } : {}), payload: { orderId: o.id, refundId, foodSatang: r.food_satang, deliverySatang: r.delivery_satang, depositSatang: r.deposit_satang } }, 'founder')
+  const p = await tx.one('select version, payload_hash from proposals where id = $1', [proposalId])
+  const d = await decideProposal(tx, founder, proposalId, { decision: 'approve', version: p.version, payloadHash: p.payload_hash, reason })
+  if ('refused' in d) throw new AppError('CONFLICT', 'ยอดหรือข้อมูลเปลี่ยนไป ตรวจอีกครั้ง')
+  return { proposalId, ...d }
+}
+
 async function stillCurrent(tx: Tx, p: Row): Promise<boolean> {
   try {
     const t = await inspectTarget(tx, { action: p.action, payload: p.payload })
