@@ -18,8 +18,8 @@ export const lineWebhookBody = z.object({
   })).max(100),
 })
 
-/** Founder OA push. The outbox row id is LINE's retry key, so a retried send is not delivered twice. */
-export async function pushToFounder(lineUserId: string, text: string, retryKey: string): Promise<'sent' | 'mock' | 'disabled'> {
+/** Push from the Ops account. The outbox row id is LINE's retry key, so a retried send is not delivered twice. */
+export async function pushLine(lineUserId: string, text: string, retryKey: string): Promise<'sent' | 'mock' | 'disabled'> {
   const c = config().line
   if (c.provider === 'mock') return 'mock'
   if (c.provider !== 'line' || !c.pushEnabled || !c.opsAccessToken) return 'disabled'
@@ -29,6 +29,18 @@ export async function pushToFounder(lineUserId: string, text: string, retryKey: 
   })
   if (res.ok || res.status === 409) return 'sent' // 409: this retry key was already accepted
   throw new Error(`LINE push failed with HTTP ${res.status}`)
+}
+
+let basicId: string | null = null
+/** The Ops account's own @id, for the link a store taps. Null in the demo. */
+export async function lineBasicId(): Promise<string | null> {
+  const c = config().line
+  if (c.provider !== 'line') return null
+  if (basicId) return basicId
+  const res = await fetch('https://api.line.me/v2/bot/info', { signal: AbortSignal.timeout(10_000), headers: { authorization: `Bearer ${c.opsAccessToken}` } }).catch(() => null)
+  const body = z.object({ basicId: z.string().regex(/^@/) }).safeParse(await res?.json().catch(() => null))
+  if (!res?.ok || !body.success) throw new AppError('DISABLED', 'LINE ไม่ตอบสนอง ลองใหม่อีกครั้ง')
+  return basicId = body.data.basicId
 }
 
 /** LINE MINI App / LIFF ID token, verified by LINE's server and bound to our channel. */

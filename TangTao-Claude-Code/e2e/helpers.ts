@@ -42,4 +42,5 @@ export async function pay(page: Page) {
   await page.waitForURL('**/pay/demo/*')
   await page.getByRole('button', { name: 'จำลองว่าจ่ายสำเร็จ' }).click()
   await page.waitForURL('**/orders/*')
+  await expect(page.locator('main').getByText(/TT\d+/).first()).toBeVisible() // the address changes before the page has loaded
 }

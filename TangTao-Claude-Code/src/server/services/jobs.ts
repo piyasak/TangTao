@@ -1,7 +1,8 @@
 import { AppError } from '@/domain/errors'
 import { formatBaht } from '@/domain/money'
 import { addMinutes, bangkokAt, bangkokDate, dateTimeTh, fullDateTh, shiftDate } from '@/domain/time'
-import { pushToFounder } from '../adapters/line'
+import { pushLine } from '../adapters/line'
+import { config } from '../config'
 import { type Actor, audit, enqueueJob, enqueueMessage, founderId, loadActor, openTicket, requireRole } from '../core'
 import { clock, type Db, type Row, type Tx } from '../db'
 import { type BusinessSummary, businessSummary, closeStatements, matureCommissions, reconcile } from './finance'
@@ -114,20 +115,24 @@ async function sendMessage(db: Db, m: Row): Promise<'sent' | 'cancelled'> {
   const check = await db.tx(async tx => {
     const s = await tx.one('select automation_enabled from app_settings')
     if (m.automated && !s.automation_enabled) return { cancel: 'หยุดระบบอัตโนมัติ' }
-    if (m.template === 'sla_reminder') {
-      const o = await tx.maybe(`select status from orders where id::text = $1`, [String(m.dedupe_key).split(':')[2]])
+    if (m.template === 'sla_reminder' || (m.channel === 'line_store' && m.template === 'new_order')) {
+      const o = await tx.maybe(`select status from orders where id::text = $1`, [String(m.dedupe_key).split(':').at(-1)])
       if (o?.status !== 'awaiting_store') return { cancel: 'ร้านดำเนินการแล้ว' }
     }
     if (m.template === 'deposit_reminder' && !(await waitingDeposits(tx, await clock(tx))).count) return { cancel: 'ตัดสินใจครบแล้ว' }
     if (m.channel === 'in_app') return { ok: true }
     // LINE forgets a retry key after 24 hours, so an older attempt could be delivered twice. By then the Dashboard is the better source.
     if ((m.attempts > 1 || m.replays > 0) && (await clock(tx)).getTime() - new Date(m.created_at).getTime() > 23 * 3_600_000) return { cancel: 'เกิน 24 ชั่วโมง ไม่ส่งซ้ำ ดูได้ใน Dashboard' }
+    if (m.channel === 'line_store') {
+      const to = await tx.maybe<{ line_user_id: string }>(`select a.line_user_id from store_line_alerts a join memberships s on s.profile_id = a.linked_by and s.role = 'merchant' and s.branch_id = a.branch_id where a.id = $1 and a.active`, [m.store_alert_id])
+      return !config().line.storeAlerts ? { cancel: 'ปิดแจ้งเตือนร้านทาง LINE' } : to ? { line: to.line_user_id } : { cancel: 'ร้านเลิกเชื่อม LINE แล้ว' }
+    }
     return { line: (await tx.maybe<{ subject: string }>(`select subject from auth_identities where provider = 'line_founder' and profile_id = $1`, [m.recipient_id]))?.subject ?? null }
   })
   if (check.cancel) { await db.tx(tx => tx.q(`update outbox set status = 'cancelled', last_error = $2 where id = $1`, [m.id, check.cancel])); return 'cancelled' }
   if (check.ok) return 'sent'
   if (!check.line) throw new Error('founder LINE identity is not linked')
-  if (await pushToFounder(check.line, m.body, m.id) === 'disabled') { await db.tx(tx => tx.q(`update outbox set status = 'cancelled', last_error = 'ปิดการส่ง LINE ดูได้ใน Dashboard' where id = $1`, [m.id])); return 'cancelled' }
+  if (await pushLine(check.line, m.body, m.id) === 'disabled') { await db.tx(tx => tx.q(`update outbox set status = 'cancelled', last_error = 'ปิดการส่ง LINE ดูได้ใน Dashboard' where id = $1`, [m.id])); return 'cancelled' }
   return 'sent'
 }
 

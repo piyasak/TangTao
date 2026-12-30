@@ -4,15 +4,16 @@ import { MenuPhoto } from '@/components/menu-photo'
 import { Badge, Card, Empty, Money, Notice, PageTitle, StatusBadge } from '@/components/ui'
 import { CATEGORY_TH, MERCHANT_STATUS_TH, SECTION_TH, SECTIONS } from '@/domain/labels'
 import { BANGKOK, pinOf } from '@/domain/geo'
-import { bangkokAt, bangkokDate, dayTh, shiftDate, timeTh } from '@/domain/time'
+import { bangkokAt, bangkokDate, dateTimeTh, dayTh, shiftDate, timeTh } from '@/domain/time'
 import { creditsLeft } from '@/server/ai/menu'
-import { config } from '@/server/config'
+import { config, isDemo } from '@/server/config'
 import { getDb } from '@/server/db'
 import { now, pageActor, readAs } from '@/server/page'
 import { upcomingSlots } from '@/server/services/catalog'
 import { readiness } from '@/server/services/partners'
 import { BranchPicker, myBranch } from '../branch'
 import { ALaCarteForm, MenuForm, MenuSwitch, ProfileForm, SlotForm, SlotRow, StoveForm } from './forms'
+import { LineAlerts } from './line'
 
 export const metadata = { title: 'ตั้งร้านและเมนู' }
 export default async function Setup({ searchParams }: { searchParams: Promise<{ branch?: string }> }) {
@@ -21,7 +22,7 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
   const q = (await searchParams).branch
   const d = await readAs(actor, async tx => {
     const { branch, all } = await myBranch(tx, actor, q)
-    return { branch, all, menus: await tx.q('select m.*, p.ai as photo_ai from menus m left join menu_photos p on p.id = m.photo_id where m.branch_id = $1 order by m.kind desc, m.active desc, m.price_satang', [branch.id]), stoves: await tx.q('select id, code, condition from equipment where branch_id = $1 order by code', [branch.id]), credits: await creditsLeft(tx, branch.merchant_id), slots: await tx.q(`select id, starts_at, capacity, active from slots where branch_id = $1 and starts_at > $2 order by starts_at limit 200`, [branch.id, at]) }
+    return { branch, all, menus: await tx.q('select m.*, p.ai as photo_ai from menus m left join menu_photos p on p.id = m.photo_id where m.branch_id = $1 order by m.kind desc, m.active desc, m.price_satang', [branch.id]), stoves: await tx.q('select id, code, condition from equipment where branch_id = $1 order by code', [branch.id]), phones: await tx.q('select id, created_at from store_line_alerts where branch_id = $1 and active order by created_at, id', [branch.id]), credits: await creditsLeft(tx, branch.merchant_id), slots: await tx.q(`select id, starts_at, capacity, active from slots where branch_id = $1 and starts_at > $2 order by starts_at limit 200`, [branch.id, at]) }
   })
   const b = d.branch // already proven to be one of this member's branches
   const { ready, left } = await (await getDb()).tx(async tx => ({ ready: await readiness(tx, b.id), left: await upcomingSlots(tx, [b.id], at) }))
@@ -53,6 +54,7 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
           {sets.length ? <ul className="divide-y divide-line">{sets.map(item)}</ul> : <Empty title="ยังไม่มีเมนู">เริ่มจากชุดที่ขายดีที่สุดหนึ่งชุด</Empty>}</Card>
         <Card ops><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="text-[1.1875rem] font-semibold">สั่งแยก (à la carte)</h2><ALaCarteForm url={url} ai={ai} have={singles.map(m => m.name)} /></div>
           {singles.length ? SECTIONS.map(k => { const mine = singles.filter(m => m.section === k); return mine.length > 0 && <section key={k} className="mt-3"><h3 className="text-label font-semibold text-muted">{SECTION_TH[k]}</h3><ul className="divide-y divide-line">{mine.map(item)}</ul></section> }) : <Empty title="ยังไม่มีเมนูสั่งแยก">เช่น สามชั้น ผักรวม น้ำจิ้ม ลูกค้าเลือกเพิ่มจากชุดได้</Empty>}</Card>
+        {config().line.storeAlerts && <Card ops><h2 id="line" className="mb-2 scroll-mt-4 text-[1.1875rem] font-semibold">แจ้งเตือนออเดอร์ทาง LINE</h2><LineAlerts url={`/api/merchant/${b.id}/line`} demo={isDemo()} phones={d.phones.map(p => ({ id: p.id, since: dateTimeTh(p.created_at) }))} /></Card>}
         <Card ops><h2 className="mb-2 text-[1.1875rem] font-semibold">รอบขายและความจุ</h2><SlotForm url={url} days={days} />
           <ul className="mt-3 divide-y divide-line">{rounds.slice(0, 3).map(day)}</ul>
           {rounds.length > 3 && <details><summary className="flex min-h-12 items-center font-semibold underline underline-offset-4">ดูอีก {rounds.length - 3} วัน</summary><ul className="divide-y divide-line">{rounds.slice(3).map(day)}</ul></details>}</Card>

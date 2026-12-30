@@ -44,7 +44,7 @@ describe('LINE push', () => {
   beforeAll(async () => { db = await testDb() })
   afterAll(() => db.close())
   it('does not resend an attempted message once LINE has forgotten its retry key', async () => {
-    const push = vi.spyOn(line, 'pushToFounder').mockResolvedValue('sent')
+    const push = vi.spyOn(line, 'pushLine').mockResolvedValue('sent')
     await db.exec('delete from outbox; delete from jobs')
     await db.tx(async tx => {
       const now = await clock(tx)

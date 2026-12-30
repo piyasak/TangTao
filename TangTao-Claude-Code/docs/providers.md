@@ -25,6 +25,8 @@ Checked on 28 December 2026 against the official pages linked below and Stripe's
 |---|---|
 | [Webhook signature](https://developers.line.biz/en/docs/messaging-api/verify-webhook-signature/) on the raw body | Documented; accepted LINE's own webhook test and a real message on staging, 30 December 2026 |
 | Push with [`X-Line-Retry-Key`](https://developers.line.biz/en/reference/messaging-api/) | Documented: 409 means already accepted, and the key is forgotten after 24 hours. An attempted message older than 23 hours is therefore cancelled, not resent. A real reply reached the founder on staging. Push is off unless `LINE_PUSH_ENABLED=true` |
+| Order alerts to stores | Tested against a stub; **not tried with LINE**. They use the Ops account, off unless `LINE_STORE_ALERTS_ENABLED=true` and `LINE_PUSH_ENABLED=true`. [The link that opens a chat with the code already typed](https://developers.line.biz/en/docs/messaging-api/using-line-url-scheme/) works on phones only. LINE answers 200 even if the person blocked the account, so a blocked phone is taken off when LINE's `unfollow` event arrives |
+| Monthly allowance | Every phone that gets an alert uses one message, and the founder's own reports and replies share the same allowance. When it runs out LINE answers 429, the message is retried, then opens a case. **Check your plan's number before a pilot** |
 | [ID token check](https://developers.line.biz/en/reference/line-login/#verify-id-token) at `/oauth2/v2.1/verify` | Request and response fields match the docs; a real sign-in worked on staging through the Developing channel |
 | MINI App channel settings | Each internal channel has its own channel ID and LIFF ID; use both from the same one. The endpoint URL must be `<site>/login`. Scopes `openid` and `profile` are needed: without `openid` LINE returns no ID token |
 | MINI App approval for food ordering and payment | **Unverified**; ask LINE Thailand |
@@ -54,7 +56,7 @@ Customer and founder use two separate channels, under the same provider so that 
 
 ## Supabase
 
-Migrations ran on PGlite and Postgres 16 with a stand-in for Supabase's `auth` and `storage`. They are also applied to a Supabase staging project (Postgres 17), where row security, the append-only ledger and the private photo bucket were checked in the database. Supabase's advisor reports only that five tables have row security and no policy: that is intended, they are server-only. Operator sign-in and private storage are written but untested against the service.
+Migrations ran on PGlite and Postgres 16 with a stand-in for Supabase's `auth` and `storage`. They are also applied to a Supabase staging project (Postgres 17), where row security, the append-only ledger and the private photo bucket were checked in the database. Supabase's advisor reports only that a few tables have row security and no policy: that is intended, they are server-only. Operator sign-in and private storage are written but untested against the service.
 
 ## Map
 

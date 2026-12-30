@@ -91,3 +91,11 @@ test('AI helper: it writes from a name, improves the store’s own photo, and th
   await box.getByRole('button', { name: 'กลับไปใช้รูปก่อนหน้า' }).click(); await expect(box.getByRole('img', { name: 'ชาบูหมูล้วน', exact: true })).toBeVisible()
   await page.keyboard.press('Escape'); await expect(page.getByText('ชาบูหมูล้วน')).toHaveCount(0) // nothing is saved until the store saves
 })
+test('LINE alerts: a store connects a phone by tapping, sends a test, and can take the phone off', async ({ page }) => {
+  await login(page, 'merchant'); await page.goto('/merchant'); await page.getByRole('link', { name: /รับแจ้งเตือนทาง LINE/ }).click()
+  await page.getByRole('button', { name: 'รับแจ้งเตือนทาง LINE' }).click(); await expect(page.getByText(/^เชื่อมร้าน [A-Z2-9]{10}$/)).toBeVisible()
+  await page.getByRole('button', { name: 'จำลองการส่งใน LINE' }).click(); await expect(page.getByText('LINE เครื่องที่ 1')).toBeVisible()
+  await page.getByRole('button', { name: 'ลองส่งข้อความทดสอบ' }).click(); await expect(page.getByText('ส่งแล้ว ดูใน LINE ได้เลย')).toBeVisible()
+  await page.goto('/merchant'); await expect(page.getByRole('link', { name: /รับแจ้งเตือนทาง LINE/ })).toHaveCount(0)
+  await page.goto('/merchant/setup'); await page.getByRole('button', { name: 'เครื่องที่ 1 เอาออก' }).click(); await expect(page.getByText('LINE เครื่องที่ 1')).toHaveCount(0)
+})
