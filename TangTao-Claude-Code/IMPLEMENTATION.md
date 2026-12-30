@@ -33,10 +33,11 @@ Last checked: 30 December 2026, Node 22.24, Postgres 16, Chromium. **All provide
 | Menu photos, AI help and AI credits | On staging; one real AI picture made, 20 credits taken. **Improving a photo and AI text not tried for real** |
 | One card per restaurant, a restaurant page, and a map pin that can be tapped or dragged | On staging |
 | Shorter checkout: options folded, people changed in place, the map opens where the customer searched, and an old address far from there is questioned | On staging |
+| LINE message to the founder when a cancelled order waits for a refund, and one approval on the case page | Tested locally; **not on staging** |
 | Stores grouped by distance on the first page | On staging. Straight-line distance, so roads are longer |
 | LINE order alerts to stores | On staging; connecting a real phone worked. **No real order alert yet: payments and the scheduler are off** |
 | Grok on staging | Answered a real question with `grok-4.7` and read-only tools; proposals not tried |
-| Real Stripe | Sandbox connected on staging, cards only: charge, platform fee, full refund, payment page and signed webhook checked through the API. No order paid through the screens yet; stove deposits off |
+| Real Stripe | Sandbox connected on staging, cards only: charge, platform fee, full refund, payment page and signed webhook checked through the API. One order paid and handed over, one cancelled and refunded with its fee, through the screens; stove deposits off |
 
 ## Acceptance
 

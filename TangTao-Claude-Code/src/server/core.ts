@@ -1,4 +1,6 @@
 import { AppError } from '@/domain/errors'
+import { formatBaht } from '@/domain/money'
+import { config } from './config'
 import type { Tx } from './db'
 
 export type Role = 'merchant' | 'agency' | 'affiliate' | 'founder'
@@ -53,6 +55,13 @@ export async function openTicket(tx: Tx, t: TicketInput): Promise<{ id: string; 
   if (!row) return { id: (await tx.one<{ id: string }>('select id from tickets where dedupe_key = $1', [t.dedupeKey])).id, created: false }
   if (t.severity === 1) await enqueueMessage(tx, { channel: 'line_founder', recipientId: await founderId(tx), template: 'critical_case', body: `ด่วนที่สุด: ${t.title}`, dedupeKey: `alert:${row.id}`, at: t.at, automated: false })
   return { id: row.id, created: true }
+}
+
+/** A customer is waiting for money and only the founder can release it. The message carries no approval of its own, only the way to the page. */
+export async function tellFounderRefund(tx: Tx, r: { ticketId: string; code: string; satang: number; reason: string; at: Date }) {
+  const url = config().origin
+  await enqueueMessage(tx, { channel: 'line_founder', recipientId: await founderId(tx), template: 'refund_waiting', dedupeKey: `refund-waiting:${r.ticketId}`, at: r.at,
+    body: [`💸 รอคุณอนุมัติคืนเงิน ${r.code} ${formatBaht(r.satang)}`, `เหตุผล: ${r.reason}`, ...(url ? [`${url}/admin/cases/${r.ticketId}`] : [])].join('\n') })
 }
 
 export async function enqueueJob(tx: Tx, j: { kind: string; payload?: unknown; dedupeKey: string; runAt: Date; at: Date }): Promise<string | null> {

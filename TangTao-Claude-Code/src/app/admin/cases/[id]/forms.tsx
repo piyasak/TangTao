@@ -1,8 +1,9 @@
 'use client'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { Busy, ErrorNote, useAction } from '@/components/action'
-import { Button, Field, inputStyle, Money } from '@/components/ui'
+import { ActionButton, Busy, ErrorNote, useAction } from '@/components/action'
+import { Button, Field, inputStyle, Money, Row } from '@/components/ui'
+import { formatBaht } from '@/domain/money'
 const satang = (s: string) => { const [a, b = ''] = s.split('.'); return Number(a || 0) * 100 + Number(b.padEnd(2, '0').slice(0, 2)) }
 const MONEY = { className: inputStyle, inputMode: 'decimal' as const, pattern: '\\d+(\\.\\d{1,2})?', required: true }
 
@@ -19,6 +20,17 @@ export function RefundForm({ orderId, ticketId, request, max }: { orderId: strin
       <Field label="เหตุผล"><input className={inputStyle} required minLength={3} maxLength={300} value={reason} onChange={e => setReason(e.target.value)} /></Field>
       <ErrorNote error={error} /><Button type="submit" tone="herb" full disabled={pending}><Busy on={pending}>สร้างข้อเสนอเพื่อตรวจ</Busy></Button>
     </form>
+  )
+}
+/** A refund the app worked out itself after a cancellation: check the amount, then one approval. */
+export function QuickRefund({ request, paymentVersion, reason }: { request: { id: string; food: number; delivery: number; deposit: number }; paymentVersion: number; reason: string }) {
+  const total = request.food + request.delivery + request.deposit
+  return (
+    <section className="space-y-2 rounded-xl border border-herb p-3"><h3 className="font-semibold">คืนเงินให้ลูกค้า</h3>
+      <p className="text-label text-muted">ยกเลิกเพราะ: {reason}</p>
+      <dl><Row label="ค่าอาหาร"><Money satang={request.food} /></Row>{request.delivery > 0 && <Row label="ค่าส่ง"><Money satang={request.delivery} /></Row>}{request.deposit > 0 && <Row label="มัดจำ"><Money satang={request.deposit} /></Row>}<Row label="คืนทั้งหมด" strong><Money satang={total} /></Row></dl>
+      <ActionButton full url={`/api/admin/refunds/${request.id}`} body={{ totalSatang: total, paymentVersion }}>อนุมัติคืน {formatBaht(total)}</ActionButton>
+      <p className="text-label text-muted">กดแล้วส่งคำสั่งคืนเงินทันที และถอนกลับไม่ได้</p></section>
   )
 }
 export function DisputeForm({ orderId, ticketId, held }: { orderId: string; ticketId: string; held: number }) {

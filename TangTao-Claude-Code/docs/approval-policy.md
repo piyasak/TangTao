@@ -33,3 +33,7 @@ A damaged stove never results in an automatic deduction. The deposit stays held 
 ## Stop switch
 
 `/admin/grok` → “หยุด AI และข้อความอัตโนมัติ”. Takes effect at once and cancels automatic messages still in the queue. It does **not** stop payments, webhooks, hold expiry, or anything a person already approved. Fixed reports still work. Resuming needs the identity check.
+
+## Refund after a cancellation
+
+When a paid order is cancelled, or money arrives after the hold ended, the app works out the full refund and sends the founder one LINE message with a link. The case page then takes one approval instead of two pages. It still needs step-up, is bound to the amount and payment version shown, and writes the same proposal, decision and audit rows. Other refunds and stove deposits keep the two-page route. Grok cannot use this.

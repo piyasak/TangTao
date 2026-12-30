@@ -9,7 +9,7 @@ import { attribute, commissionPayableAt, type Touch } from '@/domain/referral'
 import { addMinutes, bangkokDate, dateTimeTh } from '@/domain/time'
 import { config } from '../config'
 import { alertStore } from './store-alerts'
-import { type Actor, audit, checkVersion, enqueueJob, enqueueMessage, managesBranch, openTicket } from '../core'
+import { type Actor, audit, checkVersion, enqueueJob, enqueueMessage, managesBranch, openTicket, tellFounderRefund } from '../core'
 import { clock, type Row, type Tx } from '../db'
 import { upcomingSlots } from './catalog'
 
@@ -173,8 +173,9 @@ async function cancelOrder(tx: Tx, o: Row, by: OrderActor, actorId: string | nul
   const p = await tx.one('select * from payments where order_id = $1', [o.id])
   const left = { food: o.food_satang - p.refunded_food_satang, delivery: o.delivery_satang - p.refunded_delivery_satang, deposit: o.deposit_satang - p.refunded_deposit_satang }
   if (left.food + left.delivery + left.deposit === 0) return
-  await requestRefund(tx, { orderId: o.id, ...left, reason, key: `cancel:${o.id}`, requestedBy: actorId, at: now })
-  await openTicket(tx, { kind: 'refund_required', severity: 2, title: `${o.code} ยกเลิกหลังชำระ รอคืนเงิน`, dedupeKey: `refund:${o.id}`, orderId: o.id, branchId: o.branch_id, merchantId: o.merchant_id, detail: { reason, by }, at: now })
+  const refundId = await requestRefund(tx, { orderId: o.id, ...left, reason, key: `cancel:${o.id}`, requestedBy: actorId, at: now })
+  const t = await openTicket(tx, { kind: 'refund_required', severity: 2, title: `${o.code} ยกเลิกหลังชำระ รอคืนเงิน`, dedupeKey: `refund:${o.id}`, orderId: o.id, branchId: o.branch_id, merchantId: o.merchant_id, detail: { reason, by, refundId }, at: now })
+  if (t.created) await tellFounderRefund(tx, { ticketId: t.id, code: o.code, satang: left.food + left.delivery + left.deposit, reason, at: now })
 }
 
 export async function requestRefund(tx: Tx, r: { orderId: string; food: number; delivery: number; deposit: number; reason: string; key: string; requestedBy: string | null; at: Date }): Promise<string> {

@@ -65,7 +65,7 @@ async function depositReminder(tx: Tx, date: string, time: string) {
   if (!w.count) return
   const lines = w.items.slice(0, 5).map(i => `• ${i.code} ${i.store} ${formatBaht(i.satang)} รอตั้งแต่ ${dateTimeTh(i.openedAt)}`)
   if (w.count > 5) lines.push(`และอีก ${w.count - 5} รายการ`)
-  await enqueueMessage(tx, { channel: 'line_founder', recipientId: await founderId(tx), template: 'deposit_reminder', body: [`มัดจำรออนุมัติคืน ${w.count} รายการ รวม ${formatBaht(w.totalSatang)}`, ...lines, 'ตรวจรูปและอนุมัติใน Dashboard'].join('\n'), dedupeKey: `deposit-reminder:${date}:${time}`, at: now })
+  await enqueueMessage(tx, { channel: 'line_founder', recipientId: await founderId(tx), template: 'deposit_reminder', body: [`เงินรออนุมัติคืน ${w.count} รายการ รวม ${formatBaht(w.totalSatang)}`, ...lines, 'ตรวจและอนุมัติใน Dashboard'].join('\n'), dedupeKey: `deposit-reminder:${date}:${time}`, at: now })
 }
 
 /** Time-based rules. Holds and payments keep running even when the founder has pressed stop. */
@@ -119,6 +119,7 @@ async function sendMessage(db: Db, m: Row): Promise<'sent' | 'cancelled'> {
       const o = await tx.maybe(`select status from orders where id::text = $1`, [String(m.dedupe_key).split(':').at(-1)])
       if (o?.status !== 'awaiting_store') return { cancel: 'ร้านดำเนินการแล้ว' }
     }
+    if (m.template === 'refund_waiting' && !(await tx.maybe(`select 1 from tickets where 'refund-waiting:' || id = $1 and status <> 'resolved'`, [m.dedupe_key]))) return { cancel: 'ตัดสินใจแล้ว' }
     if (m.template === 'deposit_reminder' && !(await waitingDeposits(tx, await clock(tx))).count) return { cancel: 'ตัดสินใจครบแล้ว' }
     if (m.channel === 'in_app') return { ok: true }
     // LINE forgets a retry key after 24 hours, so an older attempt could be delivered twice. By then the Dashboard is the better source.
