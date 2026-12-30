@@ -19,7 +19,7 @@ export async function advance(page: Page, minutes: number) { expect((await post(
 /** A real, tiny PNG for stove evidence. */
 export const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 export const PAGES: Record<string, string[]> = {
-  customer: ['/shop', '/orders'], merchant: ['/merchant', '/merchant/setup', '/merchant/money'], agency: ['/agency'], affiliate: ['/affiliate'],
+  customer: ['/shop', '/orders', '/table'], merchant: ['/merchant', '/merchant/setup', '/merchant/money'], agency: ['/agency'], affiliate: ['/affiliate'],
   founder: ['/admin', '/admin/approvals', '/admin/grok', '/admin/orders', '/admin/stores', '/admin/finance', '/admin/jobs', '/admin/audit'],
 }
 export async function stepUp(page: Page) {

@@ -1,0 +1,22 @@
+import { expect, login, test, reset } from './helpers'
+test.beforeEach(async ({ page }) => reset(page))
+test.use({ viewport: { width: 390, height: 844 } })
+test('the table follows people and dishes, and the same choices reach checkout', async ({ page }) => {
+  await login(page, 'customer')
+  await page.goto('/table?people=2')
+  await expect(page.locator('[data-view=ready] canvas')).toBeVisible({ timeout: 20_000 })
+  await page.getByText('หมูกระทะชุดพร้อมล้อมวง', { exact: true }).first().click(); await page.waitForURL(/set=/)
+  await expect(page.getByText('2 คน · เนื้อ 500 กรัม')).toBeVisible()
+  await page.getByRole('button', { name: 'เพิ่ม จำนวนคน', exact: true }).click(); await page.getByRole('button', { name: 'เพิ่ม กุ้งสด', exact: true }).click()
+  await expect(page.getByText('3 คน · เนื้อ 750 กรัม · เพิ่ม 1 จาน')).toBeVisible()
+  await page.getByRole('button', { name: 'หมุนโต๊ะไปทางขวา' }).click()
+  await page.getByRole('link', { name: 'สั่งโต๊ะนี้' }).click(); await page.waitForURL(/\/checkout\?.*people=3.*extra=/)
+  await expect(page.getByText(/กุ้งสด/).first()).toBeVisible()
+})
+test('a phone that cannot show 3D still lets people choose and order', async ({ page }) => {
+  await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null })
+  await page.goto('/table?people=4')
+  await expect(page.getByText('เครื่องนี้แสดงภาพ 3 มิติไม่ได้ เลือกและสั่งได้ตามปกติ')).toBeVisible()
+  await page.getByRole('button', { name: 'เพิ่ม จำนวนคน', exact: true }).click(); await expect(page.getByText(/^5 คน · เนื้อ/)).toBeVisible()
+  await expect(page.getByRole('link', { name: 'สั่งโต๊ะนี้' })).toBeVisible()
+})
