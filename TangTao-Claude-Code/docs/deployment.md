@@ -13,9 +13,11 @@ Nothing here has been run. Each step needs your decision. This version accepts t
 
 ## Sandbox setup
 
+> The project `tangtao-staging` (Singapore) already has steps 1 and the area and rates of step 3. The founder user is linked too, so step 3 only needs stores and partners. The Render service `tangtao-staging` (free plan, Singapore, automatic deploys off) has every non-secret setting. It connects as `tangtao_app`, the restricted login from `0006_app_role.sql`: it cannot delete rows, change tables or switch off the append-only triggers. To give that login a password in another project, run `alter role tangtao_app login password '...'` in the SQL editor and use `tangtao_app.<project ref>` as the user in `DATABASE_URL`. Migrations still need the `postgres` login. A free service sleeps after 15 minutes without traffic. The free plan pauses a project that is not used for a while; resume it in the Supabase dashboard.
+
 1. **Database.** Create a new, empty Supabase project. Apply `supabase/migrations` in order with the Supabase CLI. Do **not** apply `supabase/local/shim.sql` or any demo seed.
    Confirm Row Level Security shows as on for every table, and that the `evidence` bucket is private.
-2. **Settings.** Fill in values from `.env.example` in your host's secret settings. `APP_MODE=pilot`. Leave each provider empty until you reach its step.
+2. **Settings.** Fill in values from `.env.example` in your host's secret settings. Supabase signs its database certificate with its own authority, so also download the certificate in Database settings and put its text in `DATABASE_CA_CERT`. `APP_MODE=pilot`. Leave each provider empty until you reach its step.
 3. **First data**, in the SQL editor. Create the operator users in Supabase Auth first, then link them:
 
    ```sql

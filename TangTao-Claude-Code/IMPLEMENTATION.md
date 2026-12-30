@@ -7,7 +7,7 @@ Last checked: 28 December 2026, Node 22.24, Postgres 16, Chromium. **All provide
 | Phase (CLAUDE_PROMPT.md) | State |
 |---|---|
 | 1 Local demo, fixtures, clock, reset | Done |
-| 2 Schema, row security, transactions, domain rules | Done; not yet run on a Supabase project |
+| 2 Schema, row security, transactions, domain rules | Done; applied to the Supabase project `tangtao-staging` (Postgres 17) on 29 December 2026 |
 | 3 Screens C01–F02 | Done |
 | 4 LINE, Stripe test, xAI adapters | Written and tested with local fixtures and stubs; **never called a real provider** |
 | 5 Founder bot, L1–L4, approvals | Done with the simulated model |
@@ -27,7 +27,9 @@ Last checked: 28 December 2026, Node 22.24, Postgres 16, Chromium. **All provide
 | `npm run demo:reset`, `npm run demo:line` | Pass, by hand; all commands in `docs/line-commands.md` tried |
 | Pilot mode on Postgres with no provider keys | `/demo` and demo login 404, webhooks 503, tick 401 without the right secret |
 | `npm audit --omit=dev` | 0 vulnerabilities |
-| Real LINE, Stripe, xAI, Supabase | **Blocked**: no credentials; not attempted |
+| Migrations on Supabase `tangtao-staging` | Stored SQL identical to the repository; row security on 47 of 47 tables; ledger, audit and role checks held in a rolled-back test |
+| The app running against Supabase (sign-in, photos) | Not attempted; needs a host and keys |
+| Real LINE, Stripe, xAI | **Blocked**: no credentials; not attempted |
 
 ## Acceptance
 

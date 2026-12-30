@@ -179,7 +179,7 @@ describe('T05 refunds, shares and statement', () => {
   })
   it('keeps history: journal rows cannot be edited or deleted, and unbalanced entries cannot commit', async () => {
     await expect(db.tx(tx => tx.q('update journal_lines set amount_satang = 1'))).rejects.toThrow(/append-only/)
-    await expect(db.tx(tx => tx.q('delete from audit_log'))).rejects.toThrow(/append-only/)
+    await expect(db.exec('delete from audit_log')).rejects.toThrow(/append-only/)
     await expect(db.tx(async tx => {
       const e = await tx.one(`insert into journal_entries (kind, idempotency_key, occurred_at) values ('x','bad-1',now()) returning id`)
       await tx.q(`insert into journal_lines (entry_id, account, component, amount_satang) values ($1,'suspense','x',5),($1,'suspense','x',-4)`, [e.id])
