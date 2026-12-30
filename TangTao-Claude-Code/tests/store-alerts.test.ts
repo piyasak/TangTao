@@ -20,7 +20,7 @@ const say = (userId: string, text: string) => event(userId, { type: 'message', m
 const act = async (who: string, body: object, branch: string = B.lomwong) => alertAction(db, await actorOf(db, who), branch, alertsInput.parse(body))
 const code = async (who: string = P.somchai) => (await act(who, { action: 'start' }) as { text: string }).text
 const phones = (branch: string = B.lomwong) => db.tx(tx => tx.q<{ id: string; line_user_id: string }>('select id, line_user_id from store_line_alerts where branch_id = $1 and active order by line_user_id', [branch]))
-const sent = (template: string) => db.tx(tx => tx.q<{ body: string; status: string }>(`select body, status from outbox where channel = 'line_store' and template = $1 order by created_at, id`, [template]))
+const sent = (template: string, orderId = '') => db.tx(tx => tx.q<{ body: string; status: string }>(`select body, status from outbox where channel = 'line_store' and template = $1 and dedupe_key like '%' || $2 order by id`, [template, orderId]))
 const order = async () => { const { orderId: id } = await placeOrder(db, { customer: P.ploy, stove: false }); await payOrder(db, id); return id }
 
 describe('LINE order alerts for stores', () => {
@@ -50,13 +50,12 @@ describe('LINE order alerts for stores', () => {
     await runWorker(db); expect(await sent('sla_reminder')).toHaveLength(2)
   })
   it('sends nothing stale, nothing to a removed or blocked phone, and nothing for someone who left the store', async () => {
-    const before = (await sent('new_order')).length
     const queued = vi.spyOn(line, 'pushLine').mockResolvedValue('sent')
     const late = await db.tx(tx => tx.q(`select id from outbox where status = 'queued'`)); expect(late).toEqual([])
     const { orderId: id } = await placeOrder(db, { customer: P.nan, stove: false })
     await payOrder(db, id); await db.tx(tx => tx.q(`update outbox set status = 'queued' where channel = 'line_store' and dedupe_key like '%' || $1`, [id]))
     await advance(db, id, ['accept'], P.somchai); queued.mockClear(); await runWorker(db)
-    expect((await sent('new_order')).slice(before).every(m => m.status === 'cancelled')).toBe(true); expect(queued).not.toHaveBeenCalled()
+    expect((await sent('new_order', id)).map(m => m.status)).toEqual(['cancelled', 'cancelled']); expect(queued).not.toHaveBeenCalled()
     await event('U-a', { type: 'unfollow' }); expect((await phones()).map(p => p.line_user_id)).toEqual([LINE_FOUNDER])
     await expect(act(P.malee, { action: 'remove', id: (await phones())[0]!.id }, B.suan)).rejects.toMatchObject({ code: 'NOT_FOUND' })
     await act(P.somchai, { action: 'test' }); await expect(act(P.somchai, { action: 'test' })).rejects.toMatchObject({ code: 'RATE_LIMITED' })
