@@ -11,7 +11,7 @@ const baht = z.number().int().min(0).max(10_000_000)
 const text = (max: number) => z.string().trim().min(1).max(max)
 export const merchantConfigInput = z.discriminatedUnion('action', [
   z.object({ action: z.literal('profile'), version: z.number().int(), name: text(80), phone: z.string().trim().regex(/^0\d{8,9}$/, 'เบอร์โทรไม่ถูกต้อง'), address: text(300), deliveryFeeSatang: baht, depositSatang: baht, deliveryEnabled: z.boolean(), pickupEnabled: z.boolean(), returnTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), pin: pinInput.optional(), deliveryRadiusM: z.number().int().min(500).max(100_000).optional() }).strict(),
-  z.object({ action: z.literal('menu'), id: z.uuid().optional(), version: z.number().int().optional(), category: z.enum(['grill', 'shabu', 'jaew']), kind: z.enum(['set', 'addon']), section: z.enum(SECTIONS).optional(), name: text(120), description: z.string().trim().max(300).default(''), priceSatang: baht.min(100), gramsPerPerson: z.number().int().min(0).max(3000), active: z.boolean() }).strict(),
+  z.object({ action: z.literal('menu'), id: z.uuid().optional(), version: z.number().int().optional(), category: z.enum(['grill', 'shabu', 'jaew']), kind: z.enum(['set', 'addon']), section: z.enum(SECTIONS).optional(), name: text(120), description: z.string().trim().max(300).default(''), photoId: z.uuid().optional(), priceSatang: baht.min(100), gramsPerPerson: z.number().int().min(0).max(3000), active: z.boolean() }).strict(),
   z.object({ action: z.literal('slot'), id: z.uuid().optional(), date: z.iso.date().optional(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), capacity: z.number().int().min(0).max(500), active: z.boolean() }).strict(),
   z.object({ action: z.literal('slots'), dates: z.array(z.iso.date()).min(1).max(14), times: z.array(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)).min(1).max(10), capacity: z.number().int().min(1).max(500) }).strict(),
   z.object({ action: z.literal('stove'), id: z.uuid().optional(), code: text(30).optional(), retired: z.boolean().default(false) }).strict(),
@@ -40,14 +40,16 @@ export async function merchantConfig(tx: Tx, actor: Actor, branchId: string, bod
     if (!body.deliveryEnabled && !body.pickupEnabled) throw new AppError('INVALID', 'เปิดวิธีรับอาหารอย่างน้อยหนึ่งแบบ')
     await tx.q('update branches set name=$2, phone=$3, address=$4, delivery_fee_satang=$5, deposit_satang=$6, delivery_enabled=$7, pickup_enabled=$8, return_time=$9::time, lat=coalesce($10, lat), lng=coalesce($11, lng), delivery_radius_m=coalesce($12, delivery_radius_m), version=version+1 where id=$1', [branchId, body.name, body.phone, body.address, body.deliveryFeeSatang, body.depositSatang, body.deliveryEnabled, body.pickupEnabled, body.returnTime, body.pin?.lat ?? null, body.pin?.lng ?? null, body.deliveryRadiusM ?? null])
   } else if (body.action === 'menu') {
-    const v = [body.category, body.kind, body.name, body.description, body.priceSatang, body.kind === 'set' ? body.gramsPerPerson : 0, body.active, body.kind === 'addon' ? body.section ?? 'other' : null]
+    if (!body.id && !body.photoId) throw new AppError('INVALID', 'ใส่รูปเมนูหนึ่งรูปก่อนบันทึก')
+    if (body.photoId && !(await tx.maybe('select 1 from menu_photos where id = $1 and branch_id = $2', [body.photoId, branchId]))) throw new AppError('NOT_FOUND', 'ไม่พบรูปนี้ ลองใส่รูปใหม่')
+    const v = [body.category, body.kind, body.name, body.description, body.priceSatang, body.kind === 'set' ? body.gramsPerPerson : 0, body.active, body.kind === 'addon' ? body.section ?? 'other' : null, body.photoId ?? null]
     if (body.id) {
       const m = await tx.maybe('select version from menus where id = $1 and branch_id = $2 for update', [body.id, branchId])
       if (!m) throw new AppError('NOT_FOUND', 'ไม่พบเมนู')
       checkVersion(m.version, body.version ?? -1)
-      await tx.q('update menus set category=$2, kind=$3, name=$4, description=$5, price_satang=$6, grams_per_person=$7, active=$8, section=$9, version=version+1 where id=$1', [body.id, ...v])
+      await tx.q('update menus set category=$2, kind=$3, name=$4, description=$5, price_satang=$6, grams_per_person=$7, active=$8, section=$9, photo_id=coalesce($10, photo_id), version=version+1 where id=$1', [body.id, ...v])
       id = body.id
-    } else id = (await tx.one<{ id: string }>('insert into menus (branch_id, category, kind, name, description, price_satang, grams_per_person, active, section) values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id', [branchId, ...v])).id
+    } else id = (await tx.one<{ id: string }>('insert into menus (branch_id, category, kind, name, description, price_satang, grams_per_person, active, section, photo_id) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id', [branchId, ...v])).id
   } else if (body.action === 'slot') {
     if (body.id) {
       const s = await tx.maybe('select id, capacity, app.slots_left(id, $3) as left from slots where id = $1 and branch_id = $2', [body.id, branchId, now])

@@ -63,11 +63,14 @@ test('à la carte: the store adds an item by tapping, a customer orders it with 
   const box = page.getByRole('dialog')
   await expect(box.getByText('สามชั้นสไลซ์', { exact: true })).toHaveCount(0) // already on the menu
   await box.getByText('หมูหมัก', { exact: true }).click(); await box.getByText('฿59', { exact: true }).click()
+  await expect(box.getByRole('button', { name: 'ใส่รูปก่อนเพิ่ม' })).toBeDisabled()
+  await box.getByRole('button', { name: 'ให้ AI สร้างรูป' }).click(); await expect(box.getByRole('img', { name: /ภาพจาก AI/ })).toBeVisible()
   await box.getByRole('button', { name: 'เพิ่มและเปิดขาย' }).click()
   await expect(box.getByText(/เพิ่ม “หมูหมัก” แล้ว/)).toBeVisible()
   await page.keyboard.press('Escape'); await expect(page.getByRole('button', { name: 'แก้ไข หมูหมัก' })).toBeVisible()
 
   await login(page, 'customer'); await buy(page, 'หมูกระทะชุดพร้อมล้อมวง', { stove: false })
+  await expect(page.getByRole('img', { name: /หมูหมัก.*ภาพจาก AI/ })).toBeVisible() // customers are told
   await page.getByRole('button', { name: 'เพิ่ม หมูหมัก' }).click(); await page.getByRole('button', { name: 'เพิ่ม หมูหมัก' }).click()
   await expect(page.getByText('หมูหมัก × 2')).toBeVisible(); await expect(page.getByText('฿844').first()).toBeVisible()
   await page.locator('form').getByRole('button', { name: /ยืนยันและไปชำระ ฿844/ }).click(); await pay(page)
@@ -75,4 +78,16 @@ test('à la carte: the store adds an item by tapping, a customer orders it with 
   await page.goto('/shop'); await page.getByRole('link', { name: /สั่งเหมือนเดิม.*844/ }).click()
   await expect(page.getByText('หมูหมัก × 2')).toBeVisible()
   await login(page, 'merchant'); await page.goto('/merchant'); await expect(page.getByText('หมูหมัก', { exact: true })).toBeVisible()
+})
+test('AI helper: it writes from a name, improves the store’s own photo, and the old photo can come back', async ({ page }) => {
+  await login(page, 'merchant'); await page.goto('/merchant/setup'); await page.getByRole('button', { name: 'เพิ่มชุด' }).click()
+  const box = page.getByRole('dialog')
+  await expect(box.getByRole('button', { name: 'ให้ AI ช่วยเขียนเมนู' })).toBeDisabled()
+  await box.getByLabel('ชื่อเมนู').fill('ชาบูหมูล้วน'); await box.getByRole('button', { name: 'ให้ AI ช่วยเขียนเมนู' }).click()
+  await expect(box.getByLabel(/รายละเอียด/)).not.toHaveValue(''); await expect(box.getByRole('radio', { name: 'ชาบู', exact: true })).toBeChecked()
+  const shot = Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 400; c.height = 300; return c.toDataURL('image/png').split(',')[1]! }), 'base64')
+  await box.getByLabel('รูปเมนู').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: shot })
+  await box.getByRole('button', { name: 'ให้ AI ปรับรูปให้สวย' }).click(); await expect(box.getByRole('img', { name: /ปรับภาพด้วย AI/ })).toBeVisible()
+  await box.getByRole('button', { name: 'กลับไปใช้รูปก่อนหน้า' }).click(); await expect(box.getByRole('img', { name: 'ชาบูหมูล้วน', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape'); await expect(page.getByText('ชาบูหมูล้วน')).toHaveCount(0) // nothing is saved until the store saves
 })

@@ -9,6 +9,7 @@ export interface SetOption {
   perPersonSatang: number; mealSatang: number; depositSatang: number; totalSatang: number
   /** Items this store also sells one by one. */
   extras: number
+  photo: { id: string; ai: 'made' | 'improved' | null } | null
   overBudget: boolean; unavailable: null | 'sold_out' | 'no_stove' | 'no_slot' | 'no_delivery' | 'no_pickup'
   nextSlot: { id: string; at: string } | null
 }
@@ -33,8 +34,8 @@ export async function searchCatalog(tx: Tx, query: CatalogQuery) {
   const menus = await tx.q(
     `select m.id, m.name, m.description, m.category, m.grams_per_person, m.price_satang, m.version, b.id as branch_id, b.name as branch_name, b.phone,
        b.delivery_fee_satang, b.deposit_satang, b.delivery_enabled, b.pickup_enabled,
-       (select count(*)::int from menus x where x.branch_id = b.id and x.kind = 'addon' and x.active) as extras
-     from menus m join branches b on b.id = m.branch_id join merchants me on me.id = b.merchant_id
+       (select count(*)::int from menus x where x.branch_id = b.id and x.kind = 'addon' and x.active) as extras, ph.id as photo_id, ph.ai as photo_ai
+     from menus m left join menu_photos ph on ph.id = m.photo_id join branches b on b.id = m.branch_id join merchants me on me.id = b.merchant_id
        join merchant_payment_accounts pa on pa.merchant_id = me.id and pa.status = 'ready' join areas a on a.id = b.area_id
      where m.kind = 'set' and m.active and b.is_open and not b.paused_by_ops and me.status = 'approved' and a.slug = $1
        and ($2::text is null or m.category = $2) and ($3::uuid is null or m.id = $3) and ($4::text is null or b.slug = $4) order by m.price_satang, m.id`,
@@ -60,7 +61,7 @@ export async function searchCatalog(tx: Tx, query: CatalogQuery) {
       gramsPerPerson: m.grams_per_person, unitSatang: m.price_satang, slotId: slot?.id ?? null, slotAt: slot ? new Date(slot.starts_at).toISOString() : null,
       slotsLeft: slot?.left ?? 0, freeStoves: slot?.stoves ?? 0, returnDue: slot ? new Date(slot.return_due).toISOString() : null,
       perPersonSatang: b.perPersonSatang, mealSatang: b.mealSatang, depositSatang: b.depositSatang, totalSatang: b.totalSatang,
-      extras: m.extras, overBudget: !!query.budgetSatang && b.mealSatang > query.budgetSatang, unavailable, nextSlot: next ? { id: next.id, at: new Date(next.starts_at).toISOString() } : null,
+      extras: m.extras, photo: m.photo_id ? { id: m.photo_id, ai: m.photo_ai } : null, overBudget: !!query.budgetSatang && b.mealSatang > query.budgetSatang, unavailable, nextSlot: next ? { id: next.id, at: new Date(next.starts_at).toISOString() } : null,
     }
   })
   const rank = (o: SetOption) => (o.unavailable ? 2 : 0) + (o.overBudget ? 1 : 0)

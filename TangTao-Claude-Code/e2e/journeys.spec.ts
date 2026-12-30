@@ -125,7 +125,10 @@ test('founder clears the ฿300 mismatch, then approves the statement that was h
 test('a new store sets itself up, the founder asks for a change, then approves, and it appears in the shop', async ({ page }) => {
   await login(page, 'merchant3'); await page.goto('/merchant/setup')
   await page.getByRole('button', { name: 'เพิ่มชุด' }).click()
-  await page.getByLabel('ชื่อเมนู').fill('หมูกระทะเตาเล็ก'); await page.getByLabel('ราคาต่อคน (บาท)').fill('149'); await page.getByRole('button', { name: 'บันทึกเมนู' }).click()
+  await page.getByLabel('ชื่อเมนู').fill('หมูกระทะเตาเล็ก'); await page.getByLabel('ราคาต่อคน (บาท)').fill('149')
+  await expect(page.getByRole('button', { name: 'ใส่รูปก่อนบันทึก' })).toBeDisabled()
+  await page.getByRole('dialog').getByLabel('รูปเมนู').setInputFiles({ name: 'set.png', mimeType: 'image/png', buffer: PNG })
+  await page.getByRole('button', { name: 'บันทึกเมนู' }).click()
   await expect(page.getByRole('button', { name: 'แก้ไข หมูกระทะเตาเล็ก' })).toBeVisible()
   await page.getByRole('button', { name: 'เพิ่มรอบ' }).click()
   await page.getByRole('button', { name: 'ส่งให้ผู้ดูแลตรวจ' }).click()
@@ -148,6 +151,7 @@ test('a new store sets itself up, the founder asks for a change, then approves, 
   await expect(page.getByRole('button', { name: 'ปิดรับออเดอร์' })).toBeVisible()
   await login(page, 'customer'); await page.goto('/shop')
   await expect(page.getByRole('heading', { name: 'หมูกระทะเตาเล็ก' })).toBeVisible()
+  await expect.poll(() => page.getByRole('img', { name: 'หมูกระทะเตาเล็ก' }).evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1200)
 })
 test('affiliate creates and copies a link, a friend orders through it, and the share is recorded', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])

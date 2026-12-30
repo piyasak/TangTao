@@ -4,7 +4,7 @@ import type { NextConfig } from 'next'
 mkdirSync('public/maplibre', { recursive: true })
 for (const f of ['maplibre-gl-worker.mjs', 'maplibre-gl-shared.mjs']) copyFileSync(`node_modules/maplibre-gl/dist/${f}`, `public/maplibre/${f}`)
 const config: NextConfig = {
-  serverExternalPackages: ['@electric-sql/pglite', 'pg'],
+  serverExternalPackages: ['@electric-sql/pglite', 'pg', 'sharp'],
   poweredByHeader: false,
   turbopack: { root: import.meta.dirname },
   headers: async () => [{ source: '/(.*)', headers: [

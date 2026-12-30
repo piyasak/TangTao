@@ -41,6 +41,17 @@ Customer and founder use two separate channels, under the same provider so that 
 | Model and price | Not guessed. You set `GROK_MODEL` and both prices; without prices the daily cap cannot work, so it stays off |
 | Data | Requests ask for no storage and carry order codes and totals, never names, phones or addresses. Check xAI's retention terms |
 
+### AI help for menus
+
+| Topic | Status |
+|---|---|
+| [Making](https://docs.grok.com/developers/model-capabilities/images/generation) and [editing](https://docs.grok.com/developers/model-capabilities/images/editing) pictures | Written from the documentation and tested against a stub. **No real picture has been made yet** |
+| Settings | `GROK_IMAGE_MODEL` and `XAI_IMAGE_USD` (price of one picture). Without both, AI makes no pictures; writing still works |
+| Cost | The listed price was 0.04 USD a picture for `grok-imagine-image-2.0` in December 2026. xAI does not publish the price of the picture you send in, so improving a photo is counted as two. A refused request can cost 0.05 USD |
+| Limits | A store gets 100 AI credits once, when it is approved: 20 for a picture, so 5 pictures, returned when no usable answer came. Text uses no credits and also needs an approved store. Also 30 texts and 10 pictures a store each day, and all stores together at most half the day's AI budget |
+| Data | The dish's name and description, with phone numbers removed, and the store's dish photo without its hidden place and phone details |
+| Honesty | Customers see a label on every picture that AI made or improved. The store cannot remove it, except by using another photo |
+
 ## Supabase
 
 Migrations ran on PGlite and Postgres 16 with a stand-in for Supabase's `auth` and `storage`. They are also applied to a Supabase staging project (Postgres 17), where row security, the append-only ledger and the private photo bucket were checked in the database. Supabase's advisor reports only that five tables have row security and no policy: that is intended, they are server-only. Operator sign-in and private storage are written but untested against the service.

@@ -13,7 +13,7 @@ export interface Config {
   cronSecret: string | null
   payments: { provider: 'mock' | 'stripe_test' | 'disabled'; secretKey: string | null; webhookSecret: string | null; depositEnabled: boolean; methods: string[] }
   line: { provider: 'mock' | 'line' | 'disabled'; miniAppChannelId: string | null; liffId: string | null; opsChannelSecret: string | null; opsAccessToken: string | null; pushEnabled: boolean }
-  grok: { provider: 'mock' | 'xai' | 'disabled'; apiKey: string | null; model: string | null; inputUsdPerMtok: number; outputUsdPerMtok: number; timeoutMs: number }
+  grok: { provider: 'mock' | 'xai' | 'disabled'; apiKey: string | null; model: string | null; inputUsdPerMtok: number; outputUsdPerMtok: number; timeoutMs: number; /** Both must be set, or AI makes no pictures. */ imageModel: string | null; imageUsd: number }
   supabase: { url: string | null; anonKey: string | null; serviceKey: string | null }
 }
 
@@ -37,7 +37,7 @@ export function loadConfig(env: Env = process.env): Config {
       mode, origin: s('APP_ORIGIN'), databaseUrl: s('DATABASE_URL'), dataDir: s('TANGTAO_DATA_DIR') ?? '.data', cronSecret: DEMO_CRON_SECRET,
       payments: { provider: 'mock', secretKey: null, webhookSecret: DEMO_STRIPE_SECRET, depositEnabled: true, methods: [] },
       line: { provider: 'mock', miniAppChannelId: null, liffId: null, opsChannelSecret: DEMO_LINE_SECRET, opsAccessToken: null, pushEnabled: false },
-      grok: { provider: 'mock', apiKey: null, model: null, inputUsdPerMtok: 1, outputUsdPerMtok: 1, timeoutMs: 20_000 },
+      grok: { provider: 'mock', apiKey: null, model: null, inputUsdPerMtok: 1, outputUsdPerMtok: 1, timeoutMs: 20_000, imageModel: null, imageUsd: 0.04 },
       supabase: { url: null, anonKey: null, serviceKey: null },
     }
   }
@@ -55,7 +55,7 @@ export function loadConfig(env: Env = process.env): Config {
     mode, origin: s('APP_ORIGIN'), databaseUrl, dataDir: '.data', cronSecret: s('CRON_SECRET'),
     payments: { provider: stripeReady ? 'stripe_test' : 'disabled', secretKey: stripeKey, webhookSecret: s('STRIPE_WEBHOOK_SECRET'), depositEnabled: env.DEPOSIT_VIA_STRIPE_VERIFIED === 'true', methods: (s('STRIPE_PAYMENT_METHODS') ?? 'card').split(',').map(m => m.trim()) },
     line: { provider: lineReady ? 'line' : 'disabled', miniAppChannelId: s('LINE_MINIAPP_CHANNEL_ID'), liffId: s('NEXT_PUBLIC_LIFF_ID'), opsChannelSecret: s('LINE_OPS_CHANNEL_SECRET'), opsAccessToken: s('LINE_OPS_ACCESS_TOKEN'), pushEnabled: env.LINE_PUSH_ENABLED === 'true' },
-    grok: { provider: grokReady ? 'xai' : 'disabled', apiKey: s('XAI_API_KEY'), model: s('GROK_MODEL'), inputUsdPerMtok: inP, outputUsdPerMtok: outP, timeoutMs: Number(s('GROK_TIMEOUT_MS')) || 20_000 },
+    grok: { provider: grokReady ? 'xai' : 'disabled', apiKey: s('XAI_API_KEY'), model: s('GROK_MODEL'), inputUsdPerMtok: inP, outputUsdPerMtok: outP, timeoutMs: Number(s('GROK_TIMEOUT_MS')) || 20_000, imageModel: grokReady && price('XAI_IMAGE_USD') ? s('GROK_IMAGE_MODEL') : null, imageUsd: price('XAI_IMAGE_USD') },
     supabase: { url: s('SUPABASE_URL'), anonKey: s('SUPABASE_ANON_KEY'), serviceKey: s('SUPABASE_SERVICE_ROLE_KEY') },
   }
 }
