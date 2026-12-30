@@ -36,4 +36,4 @@ for (const width of WIDTHS) for (const [role, paths] of Object.entries(PAGES)) {
     if (role === 'customer') { await page.goto('/orders'); await check(page, (await page.locator('main ul a').first().getAttribute('href'))!); await page.goto('/shop'); await page.getByRole('link', { name: 'เลือกชุดนี้' }).first().click(); await page.waitForURL('**/checkout?*'); await check(page, page.url()) }
   })
 }
-for (const width of WIDTHS) test(`T09 entry pages at ${width}px`, async ({ page }) => { await page.setViewportSize({ width, height: 800 }); for (const p of ['/demo', '/shop', '/login']) await check(page, p) })
+for (const width of WIDTHS) test(`T09 entry pages at ${width}px`, async ({ page }) => { await page.setViewportSize({ width, height: 800 }); for (const p of ['/demo', '/shop', '/shop?store=krua-lomwong', '/login']) await check(page, p) })

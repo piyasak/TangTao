@@ -6,7 +6,7 @@ const SET = 'หมูกระทะชุดพร้อมล้อมวง'
 const submit = (p: Page) => p.locator('form').getByRole('button', { name: /ยืนยันและไปชำระ|เลือกจุดส่งก่อน/ })
 async function openCheckout(page: Page) {
   await page.goto('/shop?stove=0')
-  await page.locator('section').filter({ has: page.getByRole('heading', { name: SET, exact: true }) }).last().getByRole('link', { name: 'เลือกชุดนี้' }).click()
+  await page.locator('li').filter({ has: page.getByRole('heading', { name: SET, exact: true }) }).last().getByRole('link', { name: 'เลือกชุดนี้' }).click()
   await page.waitForURL('**/checkout?*')
 }
 const at = async (browser: Browser, latitude: number, longitude: number) => { const c = await browser.newContext({ viewport: { width: 390, height: 844 }, geolocation: { latitude, longitude }, permissions: ['geolocation'] }); await c.route('https://tiles.openfreemap.org/**', r => r.fulfill({ json: { version: 8, sources: {}, layers: [] } })); return c }
