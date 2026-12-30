@@ -58,7 +58,8 @@ export async function seedBase(db: Db) {
       [MENU.jaew, B.jaew, 'jaew', 'set', 'แจ่วฮ้อนเครื่องแน่น', 'เนื้อหรือหมู ผักพื้นบ้าน น้ำซุปสมุนไพร', 15900, 260],
       [MENU.khrua, B.khrua, 'grill', 'set', 'หมูกระทะพี่นก', 'ชุดหมูล้วน พร้อมผัก', 14900, 230],
     ]
-    for (const m of menus) await tx.q('insert into menus (id, branch_id, category, kind, name, description, price_satang, grams_per_person) values ($1,$2,$3,$4,$5,$6,$7,$8)', m)
+    for (const m of menus) await tx.q('insert into menus (id, branch_id, category, kind, name, description, price_satang, grams_per_person, section) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [...m, m[3] === 'addon' ? 'sauce' : null])
+    for (const [name, section, price] of [['สามชั้นสไลซ์', 'meat', 7900], ['กุ้งสด', 'seafood', 12900], ['ผักรวม', 'vegetable', 3900], ['วุ้นเส้น', 'noodle', 2000]] as const) await tx.q(`insert into menus (branch_id, category, kind, name, price_satang, section) values ($1, 'grill', 'addon', $2, $3, $4)`, [B.lomwong, name, price, section])
     const members: [string, string, string | null][] = [[P.somchai, 'merchant', B.lomwong], [P.malee, 'merchant', B.suan], [P.lek, 'merchant', B.lek], [P.new1, 'merchant', B.khrua], [P.beam, 'agency', null], [P.jane, 'affiliate', null], [P.founder, 'founder', null]]
     for (const m of members) await tx.q('insert into memberships (profile_id, role, branch_id) values ($1,$2,$3)', m)
     for (const m of [M.lomwong, M.jaew, M.lek]) await tx.q('insert into agency_assignments (agency_id, merchant_id, has_contract) values ($1,$2,$3)', [P.beam, m, m === M.lomwong])

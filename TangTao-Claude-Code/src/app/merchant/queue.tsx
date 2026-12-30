@@ -1,17 +1,19 @@
 'use client'
-import { Bike, Copy, Flame, MapPin, Navigation, Phone, Store } from 'lucide-react'
+import { Bike, Camera, Copy, Flame, MapPin, Navigation, Phone, Store } from 'lucide-react'
 import { useState } from 'react'
 import { ActionButton, type ApiError, api, Busy, ErrorNote, ReasonButton, Sheet, useAction } from '@/components/action'
+import { PhraseChips } from '@/components/choose'
 import { MapPreview } from '@/components/map'
 import { Badge, Button, buttonStyle, Field, inputStyle, Money, Notice, Row, StatusBadge } from '@/components/ui'
 import { bookingLink, type Carrier, CARRIER_KEYS, CARRIERS, carrierTh } from '@/domain/carriers'
 import { mapsLink, navigateLink, pinOf } from '@/domain/geo'
 import { HOLD_STATUS_TH, ORDER_STATUS_TH } from '@/domain/labels'
 import { cn } from '@/lib/cn'
+import { smallerPhoto } from '@/lib/photo'
 
 export interface QueueOrder {
   id: string; code: string; status: 'awaiting_store' | 'accepted' | 'preparing' | 'ready' | 'delivered'; version: number; diners: number; fulfillment: string; slotLabel: string; total_satang: number; food_satang: number; delivery_satang: number; deposit_satang: number
-  recipient_name: string; phone: string; address: string | null; note: string | null; stove: string | null; hold_status: string; return_status: string | null; dueLabel: string | null; due: boolean; acceptBy: string | null; late: boolean; notes: string | null
+  recipient_name: string; phone: string; address: string | null; note: string | null; stove: string | null; hold_status: string; return_status: string | null; dueLabel: string | null; due: boolean; acceptBy: string | null; acceptLeft: number; late: boolean; notes: string | null
   lat: number | null; lng: number | null; carrier: Carrier | null; tracking_url: string | null
   lines: { name: string; qty: number }[]; evidence: { id: string }[]
 }
@@ -28,11 +30,14 @@ export function OrderCard({ o, shopAddress }: { o: QueueOrder; shopAddress: stri
   return (
     <li data-order={o.code} className={cn('rounded-xl border bg-white p-4', o.late || o.due ? 'border-chili' : 'border-line')}>
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">#{o.code}</h3>{o.status === 'delivered' ? <StatusBadge status={o.hold_status} labels={HOLD_STATUS_TH} /> : <StatusBadge status={o.status} labels={ORDER_STATUS_TH} />}</div>
-      {o.status !== 'delivered' && <p>รอบ {o.slotLabel} · {o.diners} คน</p>}
-      {o.status === 'awaiting_store' && <p className={cn('text-label', o.late ? 'font-semibold text-chili' : 'text-muted')}>{o.late ? `เลยเวลารับ ${o.acceptBy} แล้ว` : `รับภายใน ${o.acceptBy}`}</p>}
+      {o.status !== 'delivered' && <p className="text-[1.1875rem] font-semibold">{o.slotLabel} · {o.diners} คน</p>}
+      {o.status === 'awaiting_store' && <p className={o.late || o.acceptLeft <= 3 ? 'font-semibold text-chili' : 'text-muted'}>{o.late ? `เลยเวลารับ ${o.acceptBy} แล้ว` : `เหลือเวลารับ ${o.acceptLeft} นาที`}</p>}
+      {o.status !== 'delivered' && <ul className="my-2 space-y-0.5 border-y border-line py-2">{o.lines.map(l => <li key={l.name} className="flex justify-between gap-3 font-medium"><span>{l.name}</span><b className="tnum">× {l.qty}</b></li>)}</ul>}
+      {o.status !== 'delivered' && o.note && <p className="mb-2 rounded-lg bg-yolk-soft px-3 py-2"><span className="sr-only">หมายเหตุจากลูกค้า: </span>{o.note}</p>}
       {o.status === 'delivered' && o.dueLabel && o.return_status === 'out' && <p className={cn(o.due && 'font-semibold text-chili')}>{o.due ? 'เลยกำหนดคืน' : 'กำหนดคืน'} {o.dueLabel}</p>}
       <p className="mt-1 flex flex-wrap gap-2 text-label text-muted"><span className="inline-flex items-center gap-1">{o.fulfillment === 'delivery' ? <MapPin aria-hidden className="size-4" /> : <Store aria-hidden className="size-4" />}{o.fulfillment === 'delivery' ? 'ส่งที่บ้าน' : 'ลูกค้ามารับ'}</span>{o.stove && <span className="inline-flex items-center gap-1"><Flame aria-hidden className="size-4" />{o.stove}</span>}{ships && o.carrier && <span className="inline-flex items-center gap-1"><Bike aria-hidden className="size-4" />{carrierTh(o.carrier)}</span>}</p>
-      <div className="mt-3 space-y-2">{primary}{ships && <Dispatch o={o} shopAddress={shopAddress} />}{o.status === 'delivered' && <StoveStep o={o} />}<Button full onClick={() => setOpen(true)}>ดูรายละเอียด</Button></div>
+      <div className="mt-3 space-y-2">{primary}{ships && <Dispatch o={o} shopAddress={shopAddress} />}{ships && o.status === 'ready' && o.carrier === 'own' && pin && <a href={navigateLink(pin)} target="_blank" rel="noopener noreferrer" className={buttonStyle({ full: true })}><Navigation aria-hidden className="size-5" />นำทางไปส่ง</a>}{o.status === 'delivered' && <StoveStep o={o} />}{o.due && <a href={`tel:${o.phone}`} className={buttonStyle({ full: true })}><Phone aria-hidden className="size-5" />โทรตามเตา</a>}
+        <div className="flex gap-2"><Button className="flex-1" onClick={() => setOpen(true)}>ดูรายละเอียด</Button>{o.status === 'awaiting_store' && <Reject o={o} />}</div></div>
       <Sheet open={open} onOpenChange={setOpen} title={`#${o.code}`} description={o.slotLabel}>
         <div className="space-y-4">
           <ul className="space-y-1">{o.lines.map(l => <li key={l.name} className="flex justify-between gap-3"><span>{l.name}</span><b className="tnum">× {l.qty}</b></li>)}</ul>
@@ -41,12 +46,14 @@ export function OrderCard({ o, shopAddress }: { o: QueueOrder; shopAddress: stri
           <dl className="border-t border-line pt-3"><Row label="ผู้รับ">{o.recipient_name}</Row>{o.address && <Row label="จุดสังเกต">{o.address}</Row>}{o.stove && <Row label="เตา">{o.stove}</Row>}{o.dueLabel && <Row label="คืนเตา">{o.dueLabel}</Row>}</dl>
           {pin && <><MapPreview pin={pin} label={`จุดส่งของ #${o.code}`} /><a href={navigateLink(pin)} target="_blank" rel="noopener noreferrer" className={buttonStyle({ full: true })}><Navigation aria-hidden className="size-5" />นำทางด้วย Google Maps</a></>}
           <a href={`tel:${o.phone}`} className={buttonStyle({ full: true })}><Phone aria-hidden className="size-5" />โทรหาลูกค้า</a>
-          {o.status !== 'delivered' && <ReasonButton tone="danger" className="w-full" presets={['วัตถุดิบหมด', 'คิวเต็ม', 'ส่งไม่ถึงจุดนี้', 'ร้านปิดกะทันหัน']} label="ปฏิเสธออเดอร์" title="ปฏิเสธออเดอร์" description="ลูกค้าจะเห็นเหตุผลนี้ และระบบจะเปิดคำขอคืนเงินเต็มจำนวน" confirm="ปฏิเสธและเปิดคำขอคืนเงิน" url={`/api/orders/${o.id}/transition`} body={{ version: o.version, action: 'reject' }} />}
+          {o.status !== 'delivered' && o.status !== 'awaiting_store' && <Reject o={o} />}
         </div>
       </Sheet>
     </li>
   )
 }
+
+const Reject = ({ o }: { o: QueueOrder }) => <ReasonButton tone="danger" className="flex-1" presets={['วัตถุดิบหมด', 'คิวเต็ม', 'ส่งไม่ถึงจุดนี้', 'ร้านปิดกะทันหัน']} label="ปฏิเสธออเดอร์" title="ปฏิเสธออเดอร์" description="ลูกค้าจะเห็นเหตุผลนี้ และระบบจะเปิดคำขอคืนเงินเต็มจำนวน" confirm="ปฏิเสธและเปิดคำขอคืนเงิน" url={`/api/orders/${o.id}/transition`} body={{ version: o.version, action: 'reject' }} />
 
 /** The store picks who carries this order. Outside riders are booked and paid in their own app. */
 function Dispatch({ o, shopAddress }: { o: QueueOrder; shopAddress: string }) {
@@ -100,7 +107,7 @@ function Inspect({ o, url }: { o: QueueOrder; url: string }) {
   const upload = async (f: File | undefined) => {
     if (!f) return
     setUploading(true); setUpError(null)
-    const r = await api(`/api/orders/${o.id}/evidence`, f)
+    const r = await api(`/api/orders/${o.id}/evidence`, await smallerPhoto(f))
     setUploading(false)
     if (r.ok) setCount(c => c + 1); else setUpError(r.error)
   }
@@ -109,10 +116,11 @@ function Inspect({ o, url }: { o: QueueOrder; url: string }) {
       <Button tone="herb" full onClick={() => setOpen(true)}>ตรวจสภาพเตา</Button>
       <Sheet open={open} onOpenChange={setOpen} title={`ตรวจ ${o.stove}`} description={`ออเดอร์ #${o.code}`}>
         <form className="space-y-4" onSubmit={e => { e.preventDefault(); void run(url, { action: 'inspect', condition, notes }, { onOk: () => setOpen(false) }) }}>
-          <Field label="รูปหลักฐาน" hint="JPEG, PNG หรือ WebP ไม่เกิน 5 MB ดูได้เฉพาะลูกค้ารายนี้ ร้าน และผู้ดูแล"><input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading} className={inputStyle} onChange={e => { void upload(e.target.files?.[0]); e.target.value = '' }} /></Field>
+          <div><label className={cn(buttonStyle({ tone: count ? 'plain' : 'herb', full: true }), 'relative min-h-16 cursor-pointer has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-herb')}><Camera aria-hidden className="size-6" />{count ? 'เพิ่มอีกรูป' : 'ถ่ายรูปเตา'}<input type="file" aria-label="รูปหลักฐาน" accept="image/jpeg,image/png,image/webp" disabled={uploading} className="sr-only" onChange={e => { void upload(e.target.files?.[0]); e.target.value = '' }} /></label><p className="mt-1 text-label text-muted">ดูได้เฉพาะลูกค้ารายนี้ ร้าน และผู้ดูแล</p></div>
           <p role="status">{uploading ? 'กำลังส่งรูป' : count ? <Badge tone="good">แนบแล้ว {count} รูป</Badge> : <Badge tone="warn">ยังไม่มีรูป</Badge>}</p><ErrorNote error={upError} />
           <fieldset className="space-y-2"><legend className="mb-1 text-label font-medium">ผลการตรวจ</legend>
             {([['ok', 'สภาพดี ครบทุกชิ้น', <>ส่งให้ผู้ดูแลอนุมัติคืนมัดจำ <Money satang={o.deposit_satang} /></>], ['damaged', 'ชำรุดหรือของหาย', <>พักมัดจำไว้ แล้วให้ผู้ดูแลตัดสิน</>]] as const).map(([k, t, d]) => <label key={k} className={cn('flex min-h-12 gap-3 rounded-xl border p-3', condition === k ? 'border-herb bg-herb-soft' : 'border-line')}><input type="radio" name="condition" className="mt-0.5 size-5 accent-herb" checked={condition === k} onChange={() => setCondition(k)} /><span><b className="block font-semibold">{t}</b>{d}</span></label>)}</fieldset>
+          {condition === 'damaged' && <PhraseChips legend="เสียหายตรงไหน" phrases={['ขาเตาหัก', 'กระทะบุบหรือเป็นรอย', 'เตาไม่ติด', 'ของไม่ครบ', 'หายทั้งชุด']} value={notes} onChange={setNotes} />}
           <Field label={condition === 'damaged' ? 'อธิบายความเสียหาย' : 'บันทึก (ไม่บังคับ)'}><textarea className={inputStyle} rows={3} maxLength={500} required={condition === 'damaged'} value={notes} onChange={e => setNotes(e.target.value)} /></Field>
           <ErrorNote error={error} /><Button type="submit" tone={condition === 'ok' ? 'herb' : 'danger'} full disabled={pending || uploading || !count}><Busy on={pending}>{condition === 'ok' ? 'ผ่านการตรวจ ส่งขอคืนมัดจำ' : 'เปิดข้อพิพาท'}</Busy></Button>
         </form>

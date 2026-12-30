@@ -30,7 +30,7 @@ All JSON. Money is integer satang. Unknown fields are rejected. Browser calls ne
 
 | Method and path | Body |
 |---|---|
-| POST `/api/merchant/[branchId]/config` | `action` = `profile`, `menu`, `slot`, `stove`, `open`, `submit` |
+| POST `/api/merchant/[branchId]/config` | `action` = `profile`, `menu` (`kind` `set` or `addon`; à la carte takes `section`), `slot` (one round), `slots` (`dates[], times[], capacity`; existing rounds are skipped), `stove`, `open`, `submit` |
 | POST `/api/agency/followups` | `merchantId, draft, outcome?`. Records only, sends nothing |
 | POST `/api/affiliate/links` | `menuId` |
 

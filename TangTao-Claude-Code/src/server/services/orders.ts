@@ -15,7 +15,7 @@ import { upcomingSlots } from './catalog'
 export const HOLD_MINUTES = 10
 
 export const quoteInput = z.object({
-  branchId: z.uuid(), slotId: z.uuid(), items: z.array(z.object({ menuId: z.uuid(), qty: z.number().int().min(1).max(50) })).min(1).max(10),
+  branchId: z.uuid(), slotId: z.uuid(), items: z.array(z.object({ menuId: z.uuid(), qty: z.number().int().min(1).max(50) })).min(1).max(40),
   stove: z.boolean(), fulfillment: z.enum(['delivery', 'pickup']),
 }).strict()
 export type QuoteInput = z.infer<typeof quoteInput>
@@ -238,7 +238,8 @@ export async function lastContact(tx: Tx, customerId: string) {
 }
 /** The last meal this customer actually received or is waiting for. */
 export const lastMeal = (tx: Tx, customerId: string) => tx.maybe(
-  `select o.diners, o.fulfillment, o.snapshot->>'stove' = 'true' as stove, m.id as menu_id, a.slug as area from orders o join branches b on b.id = o.branch_id join areas a on a.id = b.area_id join order_lines l on l.order_id = o.id join menus m on m.id = l.menu_id and m.kind = 'set' and m.active
+  `select o.diners, o.fulfillment, o.snapshot->>'stove' = 'true' as stove, m.id as menu_id, a.slug as area,
+     (select json_agg(json_build_object('id', x.id, 'qty', k.qty, 'price', x.price_satang)) from order_lines k join menus x on x.id = k.menu_id and x.kind = 'addon' and x.active where k.order_id = o.id) as extras from orders o join branches b on b.id = o.branch_id join areas a on a.id = b.area_id join order_lines l on l.order_id = o.id join menus m on m.id = l.menu_id and m.kind = 'set' and m.active
    where o.customer_id = $1 and o.status not in ('cancelled','awaiting_payment') order by o.created_at desc, l.unit_satang desc limit 1`, [customerId])
 
 async function onDelivered(tx: Tx, o: Row, now: Date) {

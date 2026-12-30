@@ -1,10 +1,12 @@
 'use client'
 import { useState } from 'react'
-import { MapPin } from 'lucide-react'
-import { Busy, ErrorNote, Sheet, useAction } from '@/components/action'
+import { MapPin, Minus, Plus } from 'lucide-react'
+import { ActionButton, Busy, ErrorNote, Sheet, useAction } from '@/components/action'
+import { Choice, PickMany } from '@/components/choose'
 import { MapPreview, PinPicker } from '@/components/map'
 import { Button, Field, inputStyle, Notice } from '@/components/ui'
 import { kmTh, type Pin } from '@/domain/geo'
+import { SECTION_TH, SECTIONS, type Section } from '@/domain/labels'
 
 /** Baht text to integer satang without floating point. */
 const toSatang = (s: string) => { const [a, b = ''] = s.trim().split('.'); return Number(a || 0) * 100 + Number(b.padEnd(2, '0').slice(0, 2)) }
@@ -32,21 +34,24 @@ export function ProfileForm({ url, b }: { url: string; b: { version: number; nam
     </form>
   )
 }
-export function MenuForm({ url, m }: { url: string; m?: { id: string; version: number; category: string; kind: string; name: string; description: string; price: number; grams: number; active: boolean } }) {
+interface MenuRow { id: string; version: number; category: string; kind: string; name: string; description: string; price: number; grams: number; active: boolean; section: Section | null }
+export function MenuForm({ url, m }: { url: string; m?: MenuRow }) {
+  const [category, setCategory] = useState(m?.category ?? 'grill')
   const [open, setOpen] = useState(false)
-  const [kind, setKind] = useState(m?.kind ?? 'set')
+  const [section, setSection] = useState<Section>(m?.section ?? 'other')
+  const kind = m?.kind ?? 'set'
   const { run, pending, error } = useAction()
   return (
     <>
-      <Button tone={m ? 'plain' : 'herb'} aria-label={m ? `แก้ไข ${m.name}` : undefined} onClick={() => setOpen(true)}>{m ? 'แก้ไข' : 'เพิ่มเมนู'}</Button>
-      <Sheet open={open} onOpenChange={setOpen} title={m ? 'แก้ไขเมนู' : 'เพิ่มเมนู'} description="ราคาใหม่มีผลกับออเดอร์ถัดไป ลูกค้าที่กำลังสั่งจะเห็นส่วนต่างก่อนยืนยัน">
-        <form className="space-y-3" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); void run(url, { action: 'menu', ...(m ? { id: m.id, version: m.version } : {}), category: f.get('category'), kind, name: f.get('name'), description: f.get('description'), priceSatang: toSatang(String(f.get('price'))), gramsPerPerson: Number(f.get('grams') ?? 0), active: f.has('active') }, { onOk: () => setOpen(false) }) }}>
+      <Button tone={m ? 'plain' : 'herb'} aria-label={m ? `แก้ไข ${m.name}` : undefined} onClick={() => setOpen(true)}>{m ? 'แก้ไข' : 'เพิ่มชุด'}</Button>
+      <Sheet open={open} onOpenChange={setOpen} title={m ? 'แก้ไขเมนู' : 'เพิ่มชุดอาหาร'} description="ราคาใหม่มีผลกับออเดอร์ถัดไป ลูกค้าที่กำลังสั่งจะเห็นส่วนต่างก่อนยืนยัน">
+        <form className="space-y-3" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); void run(url, { action: 'menu', ...(m ? { id: m.id, version: m.version } : {}), category, kind, ...(kind === 'addon' ? { section } : {}), name: f.get('name'), description: f.get('description'), priceSatang: toSatang(String(f.get('price'))), gramsPerPerson: Number(f.get('grams') ?? 0), active: f.has('active') }, { onOk: () => setOpen(false) }) }}>
           <Field label="ชื่อเมนู"><input name="name" className={inputStyle} required maxLength={120} defaultValue={m?.name} /></Field>
-          <Field label="ชนิดรายการ"><select className={inputStyle} value={kind} onChange={e => setKind(e.target.value)}><option value="set">ชุดอาหาร คิดต่อคน</option><option value="addon">ของเพิ่ม คิดต่อชิ้น</option></select></Field>
-          <Field label="ประเภท"><select name="category" className={inputStyle} defaultValue={m?.category ?? 'grill'}><option value="grill">หมูกระทะ</option><option value="shabu">ชาบู</option><option value="jaew">แจ่วฮ้อน</option></select></Field>
-          <Field label="ราคา (บาท)"><input name="price" {...MONEY} defaultValue={m ? toBaht(m.price) : ''} /></Field>
+          {kind === 'addon' ? <Choice legend="หมวด" name="section" value={section} onChange={v => setSection(v as Section)} options={SECTIONS.map(k => [k, SECTION_TH[k]])} />
+          : <Choice legend="ประเภท" name="category" value={category} onChange={setCategory} options={[['grill', 'หมูกระทะ'], ['shabu', 'ชาบู'], ['jaew', 'แจ่วฮ้อน']]} />}
+          <Field label={kind === 'set' ? 'ราคาต่อคน (บาท)' : 'ราคา (บาท)'}><input name="price" {...MONEY} defaultValue={m ? toBaht(m.price) : ''} /></Field>
           {kind === 'set' && <Field label="น้ำหนักเนื้อต่อคน (กรัม)"><input name="grams" type="number" min={0} max={3000} className={inputStyle} required defaultValue={m?.grams ?? 250} /></Field>}
-          <Field label="รายละเอียด"><textarea name="description" className={inputStyle} rows={3} maxLength={300} defaultValue={m?.description} /></Field>
+          <Field label="รายละเอียด (ไม่บังคับ)"><textarea name="description" className={inputStyle} rows={3} maxLength={300} defaultValue={m?.description} /></Field>
           <Check name="active" label="เปิดขาย" defaultChecked={m?.active ?? true} />
           <ErrorNote error={error} /><Button type="submit" tone="herb" full disabled={pending}><Busy on={pending}>บันทึกเมนู</Busy></Button>
         </form>
@@ -54,20 +59,74 @@ export function MenuForm({ url, m }: { url: string; m?: { id: string; version: n
     </>
   )
 }
-export function SlotForm({ url, today, tomorrow }: { url: string; today: string; tomorrow: string }) {
+const IDEAS: Record<Section, string[]> = {
+  meat: ['สามชั้นสไลซ์', 'หมูหมัก', 'สันคอหมู', 'เนื้อสไลซ์', 'ไก่หมัก', 'ตับหมู', 'เบคอน'], seafood: ['กุ้งสด', 'ปลาหมึก', 'หอยแมลงภู่', 'ปลาดอลลี่', 'ลูกชิ้นปลา', 'ปูอัด'],
+  vegetable: ['ผักรวม', 'ผักบุ้ง', 'กะหล่ำปลี', 'ข้าวโพดอ่อน', 'เห็ดเข็มทอง', 'เห็ดออรินจิ'], noodle: ['วุ้นเส้น', 'บะหมี่', 'มาม่า', 'อุด้ง', 'ข้าวสวย', 'ไข่ไก่'],
+  sauce: ['น้ำจิ้มสุกี้', 'น้ำจิ้มซีฟู้ด', 'น้ำจิ้มแจ่ว', 'น้ำซุปเพิ่ม', 'กระเทียมพริก'], drink: ['น้ำเปล่า', 'น้ำแข็ง', 'โค้ก', 'ชามะนาว'], other: ['ถ่านเพิ่ม', 'ชุดจานชาม', 'มันหมู'],
+}
+/** À la carte: tap a section, a name and a price, and it is on sale. The sheet stays open for the next one. */
+export function ALaCarteForm({ url, have }: { url: string; have: string[] }) {
+  const [open, setOpen] = useState(false)
+  const [section, setSection] = useState<Section>('meat')
+  const [name, setName] = useState('')
+  const [price, setPrice] = useState('')
+  const [added, setAdded] = useState('')
+  const { run, pending, error, clear } = useAction()
+  const ideas = IDEAS[section].filter(n => !have.includes(n))
+  return (
+    <>
+      <Button tone="herb" onClick={() => { setAdded(''); clear(); setOpen(true) }}>เพิ่มรายการ</Button>
+      <Sheet open={open} onOpenChange={setOpen} title="เพิ่มเมนูสั่งแยก" description="à la carte ลูกค้าเลือกเพิ่มจากชุด คิดราคาต่อชิ้น">
+        <form className="space-y-4" onSubmit={e => { e.preventDefault(); const n = name.trim(); void run(url, { action: 'menu', category: 'grill', kind: 'addon', section, name: n, priceSatang: toSatang(price), gramsPerPerson: 0, active: true }, { onOk: () => { setAdded(`เพิ่ม “${n}” แล้ว เพิ่มรายการต่อไปได้เลย`); setName(''); setPrice('') } }) }}>
+          {added && <Notice tone="good">{added}</Notice>}
+          <Choice legend="หมวด" name="section" value={section} onChange={v => { setSection(v as Section); setName('') }} options={SECTIONS.map(k => [k, SECTION_TH[k]])} />
+          {ideas.length > 0 && <Choice legend="เลือกชื่อ" name="idea" value={name} onChange={setName} options={ideas.map(n => [n, n])} />}
+          <Field label="ชื่อเมนู" hint="แตะเลือกด้านบน หรือพิมพ์เอง"><input className={inputStyle} required maxLength={120} value={name} onChange={e => setName(e.target.value)} /></Field>
+          <Choice legend="เลือกราคา" name="price" value={price} onChange={setPrice} options={['10', '20', '29', '39', '49', '59', '79', '99', '129'].map(n => [n, `฿${n}`])} />
+          <Field label="ราคา (บาท)"><input {...MONEY} value={price} onChange={e => setPrice(e.target.value)} /></Field>
+          {have.includes(name.trim()) && <Notice tone="warn">มีเมนูชื่อนี้แล้ว</Notice>}
+          <ErrorNote error={error} /><Button type="submit" tone="herb" full disabled={pending || !name.trim() || !price || have.includes(name.trim())}><Busy on={pending}>เพิ่มและเปิดขาย</Busy></Button>
+        </form>
+      </Sheet>
+    </>
+  )
+}
+/** Sold out is one tap, in the middle of service. */
+export function MenuSwitch({ url, m }: { url: string; m: MenuRow }) {
+  return <ActionButton tone="plain" url={url} body={{ action: 'menu', id: m.id, version: m.version, category: m.category, kind: m.kind, ...(m.section ? { section: m.section } : {}), name: m.name, description: m.description, priceSatang: m.price, gramsPerPerson: m.grams, active: !m.active }}><span className="sr-only">{m.name} </span>{m.active ? 'ของหมด' : 'ขายต่อ'}</ActionButton>
+}
+const TIMES = ['16:00', '17:00', '18:00', '19:00', '19:30', '20:00']
+const Count = ({ label, value, onChange, min = 0 }: { label: string; value: number; onChange: (n: number) => void; min?: number }) => <div role="group" aria-label={label} className="flex items-center gap-1"><Button aria-label={`ลด ${label}`} disabled={value <= min} onClick={() => onChange(value - 1)}><Minus aria-hidden className="size-5" /></Button><output aria-live="polite" className="tnum min-w-9 text-center font-semibold">{value}</output><Button aria-label={`เพิ่ม ${label}`} disabled={value >= 500} onClick={() => onChange(value + 1)}><Plus aria-hidden className="size-5" /></Button></div>
+/** Several days and times at once, so a week of rounds takes a few taps. */
+export function SlotForm({ url, days }: { url: string; days: [string, string][] }) {
   const { run, pending, error } = useAction()
-  return <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); void run(url, { action: 'slot', date: f.get('date'), time: f.get('time'), capacity: Number(f.get('capacity')), active: true }) }}>
-    <div className="min-w-36 flex-1"><Field label="วันที่"><input name="date" type="date" min={today} defaultValue={tomorrow} required className={inputStyle} /></Field></div><div className="min-w-28 flex-1"><Field label="เวลา"><input name="time" type="time" defaultValue="17:00" required className={inputStyle} /></Field></div><div className="w-24"><Field label="รับกี่คิว"><input name="capacity" type="number" min={1} max={500} defaultValue={8} required className={inputStyle} /></Field></div>
-    <Button type="submit" tone="herb" disabled={pending}>เพิ่มรอบ</Button><div className="w-full"><ErrorNote error={error} /></div>
+  const [dates, setDates] = useState([days[1]![0]])
+  const [times, setTimes] = useState(['18:00'])
+  const [own, setOwn] = useState<string[]>([])
+  const [other, setOther] = useState('')
+  const [cap, setCap] = useState(8)
+  const [done, setDone] = useState('')
+  const week = days.slice(0, 7).map(d => d[0])
+  const n = dates.length * times.length
+  return <form className="space-y-3" onSubmit={e => { e.preventDefault(); setDone(''); void run<{ added: number }>(url, { action: 'slots', dates, times, capacity: cap }, { onOk: r => setDone(`เพิ่มแล้ว ${r.added} รอบ${r.added < n ? ' ที่เหลือมีอยู่แล้วหรือใกล้เวลาเกินไป' : ''}`) }) }}>
+    <PickMany legend="วันไหนบ้าง" options={days} value={dates} onChange={setDates} />
+    <Button onClick={() => setDates(week)}>เลือกทั้ง 7 วัน</Button>
+    <PickMany legend="กี่โมงบ้าง" options={[...new Set([...TIMES, ...own])].sort().map(t => [t, t.replace(':', '.')])} value={times} onChange={setTimes} />
+    <details><summary className="flex min-h-12 items-center underline underline-offset-4">เวลาอื่น</summary><div className="flex items-end gap-2"><div className="flex-1"><Field label="เวลาที่ต้องการ"><input type="time" className={inputStyle} value={other} onChange={e => setOther(e.target.value)} /></Field></div><Button disabled={!other} onClick={() => { setOwn([...own, other]); setTimes([...new Set([...times, other])]); setOther('') }}>ใช้เวลานี้</Button></div></details>
+    <div className="flex items-center justify-between gap-2"><span className="font-medium">รับรอบละกี่ออเดอร์</span><Count label="จำนวนต่อรอบ" min={1} value={cap} onChange={setCap} /></div>
+    <Button type="submit" tone="herb" full disabled={pending || !n}><Busy on={pending}>เพิ่มรอบ{n > 1 && ` (${n} รอบ)`}</Busy></Button>
+    <ErrorNote error={error} />{done && <p role="status" className="text-herb">{done}</p>}
   </form>
 }
-export function SlotRow({ url, s }: { url: string; s: { id: string; label: string; capacity: number; active: boolean; left: number | null } }) {
-  const [cap, setCap] = useState(String(s.capacity))
+export function SlotRow({ url, s }: { url: string; s: { id: string; day: string; time: string; capacity: number; active: boolean; left: number | null } }) {
+  const [cap, setCap] = useState(s.capacity)
   const { run, pending, error } = useAction()
-  const save = (active: boolean) => run(url, { action: 'slot', id: s.id, capacity: Number(cap), active })
-  return <li className="py-2"><div className="flex flex-wrap items-center gap-2"><span className="min-w-0 flex-1">{s.label}<span className="block text-label text-muted">{!s.active ? 'ปิดรอบ' : s.left === null ? 'เลยเวลาปิดรับ' : `ว่าง ${s.left} คิว`}</span></span><input aria-label={`ความจุ ${s.label}`} type="number" min={0} max={500} className={`${inputStyle} w-20!`} value={cap} onChange={e => setCap(e.target.value)} /><Button disabled={pending || cap === String(s.capacity) || cap === ''} onClick={() => save(s.active)}>บันทึก</Button><Button disabled={pending} onClick={() => save(!s.active)}>{s.active ? 'ปิดรอบ' : 'เปิดรอบ'}</Button></div><ErrorNote error={error} /></li>
+  const save = (active: boolean) => run(url, { action: 'slot', id: s.id, capacity: cap, active })
+  const booked = s.left === null ? 0 : s.capacity - s.left
+  return <li className="py-2"><div className="flex items-center justify-between gap-2"><span className="min-w-0">{s.time}<span className="block text-label text-muted">{!s.active ? 'ปิดรอบ' : s.left === null ? 'ปิดรับแล้ว' : `จอง ${booked}`}</span></span><Count label={`จำนวน ${s.day} ${s.time}`} min={booked} value={cap} onChange={setCap} />
+    {cap !== s.capacity ? <Button tone="herb" disabled={pending} onClick={() => save(s.active)}>บันทึก</Button> : <Button disabled={pending} onClick={() => save(!s.active)}>{s.active ? 'ปิดรอบ' : 'เปิดรอบ'}</Button>}</div><ErrorNote error={error} /></li>
 }
-export function StoveForm({ url }: { url: string }) {
+export function StoveForm({ url, next }: { url: string; next: string }) {
   const { run, pending, error } = useAction()
-  return <form className="flex items-end gap-2" onSubmit={e => { e.preventDefault(); const form = e.currentTarget; void run(url, { action: 'stove', code: new FormData(form).get('code'), retired: false }, { onOk: () => form.reset() }) }}><div className="flex-1"><Field label="รหัสเตาใหม่"><input name="code" className={inputStyle} required maxLength={30} placeholder="เช่น เตา 04" /></Field><ErrorNote error={error} /></div><Button type="submit" tone="herb" disabled={pending}>เพิ่มเตา</Button></form>
+  return <form className="flex items-end gap-2" onSubmit={e => { e.preventDefault(); void run(url, { action: 'stove', code: new FormData(e.currentTarget).get('code'), retired: false }) }}><div className="flex-1"><Field label="เตาใหม่"><input name="code" className={inputStyle} required maxLength={30} defaultValue={next} /></Field><ErrorNote error={error} /></div><Button type="submit" tone="herb" disabled={pending}>เพิ่มเตา</Button></form>
 }

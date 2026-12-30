@@ -26,3 +26,7 @@ const AUDIT_TH: Record<string, string> = {
   'statement.approve': 'ปิดรอบรายงาน', 'statement.record_paid': 'บันทึกการโอนให้ร้าน', 'store.profile': 'แก้ข้อมูลร้าน', 'store.menu': 'แก้เมนู', 'store.slot': 'แก้รอบขาย', 'store.stove': 'แก้รายการเตา', 'store.open': 'เปิดหรือปิดรับออเดอร์', 'store.submit': 'ส่งร้านให้ตรวจ', 'ticket.recheck': 'ส่งตรวจซ้ำ', 'ticket.resolve': 'ปิดเคส', 'ticket.post_missing_deposit': 'บันทึกมัดจำที่ตกหล่น',
 }
 export const auditTh = (a: string) => AUDIT_TH[a] ?? a
+/** À la carte sections in the order a hot-pot menu is read. */
+export const SECTIONS = ['meat', 'seafood', 'vegetable', 'noodle', 'sauce', 'drink', 'other'] as const
+export type Section = (typeof SECTIONS)[number]
+export const SECTION_TH: Record<Section, string> = { meat: 'เนื้อและหมู', seafood: 'ทะเลและลูกชิ้น', vegetable: 'ผักและเห็ด', noodle: 'เส้น ข้าว ไข่', sauce: 'น้ำจิ้มและน้ำซุป', drink: 'เครื่องดื่ม', other: 'อื่น ๆ' }

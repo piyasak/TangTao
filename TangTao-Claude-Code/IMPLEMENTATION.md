@@ -20,10 +20,10 @@ Last checked: 30 December 2026, Node 22.24, Postgres 16, Chromium. **All provide
 |---|---|
 | `npm run lint` | Pass |
 | `npm run typecheck` | Pass |
-| `npm test` (PGlite) | 75 of 75 pass |
-| `npm run test:pg` (Postgres 16) | 75 of 75 pass |
+| `npm test` (PGlite) | 77 of 77 pass |
+| `npm run test:pg` (Postgres 16) | 77 of 77 pass |
 | `npm run build` | Pass |
-| `playwright test` | 55 tests: 54 in one full run, the last after its test was corrected |
+| `playwright test` | 60 tests: 59 in one full run, the last after its test was corrected |
 | `npm run demo:reset`, `npm run demo:line` | Pass, by hand; all commands in `docs/line-commands.md` tried |
 | Pilot mode on Postgres with no provider keys | `/demo` and demo login 404, webhooks 503, tick 401 without the right secret |
 | `npm audit --omit=dev` | 0 vulnerabilities |
@@ -73,6 +73,8 @@ Reading the LINE, Stripe and xAI pages on 28 December 2026 led to these fixes:
 
 ## Gaps
 
+- The new-order sound works only while the store keeps the page open and awake, and must be turned on each visit. Not tried on a real phone. A message to the store's LINE is not built.
+- À la carte items are sold beside a set. An order without a set is refused.
 - Riders are booked by the store in the rider company's own app. Nothing is booked, priced or paid from here, and a stove's trip back is not arranged either.
 - The map and phone location have not been tried inside the LINE app, and the delivery fee does not change with distance.
 - No real provider has been called. Thai Connect, PromptPay refunds and deposits inside a direct charge still need a sandbox test ([constraints](docs/providers.md)).

@@ -17,6 +17,10 @@ export function SlotPicker({ slots, value, onChange }: { slots: SlotChoice[]; va
     </div>
   )
 }
+/** Any number of choices from one row that slides sideways. */
+export function PickMany({ legend, options, value, onChange }: { legend: string; options: [string, string][]; value: string[]; onChange: (v: string[]) => void }) {
+  return <fieldset className="min-w-0"><legend className="mb-1 text-label font-medium">{legend}</legend><div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1">{options.map(([k, label]) => { const on = value.includes(k); return <label key={k} className={cn(chip(on), 'shrink-0')}><input type="checkbox" className="sr-only" checked={on} onChange={() => onChange(on ? value.filter(x => x !== k) : [...value, k])} />{label}</label> })}</div></fieldset>
+}
 /** Tap to add or remove a ready-made phrase in a piece of text. */
 export function PhraseChips({ legend, phrases, value, onChange }: { legend: string; phrases: string[]; value: string; onChange: (v: string) => void }) {
   const parts = value.split(' · ').filter(Boolean)

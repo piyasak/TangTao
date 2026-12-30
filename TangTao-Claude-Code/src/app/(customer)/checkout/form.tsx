@@ -7,21 +7,23 @@ import { Choice, PhraseChips, type SlotChoice, SlotPicker } from '@/components/c
 import { MapPreview, PinPicker } from '@/components/map'
 import { Bill, Button, Card, Field, inputStyle, Money, Notice } from '@/components/ui'
 import { kmTh, metresBetween, type Pin } from '@/domain/geo'
+import { SECTION_TH, SECTIONS, type Section } from '@/domain/labels'
 import { formatBaht } from '@/domain/money'
-import type { Breakdown } from '@/domain/pricing'
+import type { Breakdown, PriceLine } from '@/domain/pricing'
 import { dateTimeTh, timeTh } from '@/domain/time'
 
-interface Quote { quoteId: string; breakdown: Breakdown; expiresAt: string; snapshot: { returnDue: string | null; terms: string } }
+interface Quote { quoteId: string; breakdown: Breakdown; expiresAt: string; snapshot: { returnDue: string | null; terms: string; lines: PriceLine[] } }
+interface Extra { id: string; name: string; price: number; section: Section }
 interface Alternative { slotId: string; at: string; label: string }
 interface Contact { name: string; phone: string; address: string; note: string; pin: Pin | null }
 
-export function CheckoutForm({ initial, menuName, modes, addons, slots, saved, draftKey, shop, lendStove }: {
-  initial: { branchId: string; menuId: string; slotId: string; people: number; stove: boolean; mode: 'delivery' | 'pickup' }; menuName: string; modes: { delivery: boolean; pickup: boolean }
-  addons: { id: string; name: string; price: number }[]; slots: SlotChoice[]; saved: { name: string; phone: string; address: string; pin: Pin | null }; draftKey: string; shop: { pin: Pin | null; center: Pin; radiusM: number }; lendStove: boolean
+export function CheckoutForm({ initial, extras, modes, addons, slots, saved, draftKey, shop, lendStove }: {
+  initial: { branchId: string; menuId: string; slotId: string; people: number; stove: boolean; mode: 'delivery' | 'pickup' }; extras: Record<string, number>; modes: { delivery: boolean; pickup: boolean }
+  addons: Extra[]; slots: SlotChoice[]; saved: { name: string; phone: string; address: string; pin: Pin | null }; draftKey: string; shop: { pin: Pin | null; center: Pin; radiusM: number }; lendStove: boolean
 }) {
   const router = useRouter()
   const [c, setC] = useState(initial)
-  const [extra, setExtra] = useState<Record<string, number>>({})
+  const [extra, setExtra] = useState(extras)
   const [contact, setContact] = useState<Contact>({ ...saved, note: '' })
   const [typing, setTyping] = useState({ who: !saved.name || !saved.phone, address: false, note: false })
   const [picking, setPicking] = useState(false)
@@ -73,8 +75,8 @@ export function CheckoutForm({ initial, menuName, modes, addons, slots, saved, d
         {!slots.some(x => x.value === c.slotId) && <Notice tone="warn">รอบเดิมปิดแล้ว เลือกวันใหม่ได้เลย</Notice>}
         <Choice legend="วิธีรับอาหาร" name="mode" value={c.mode} onChange={m => setC({ ...c, mode: m as typeof c.mode })} options={[['delivery', 'ส่งที่บ้าน', !modes.delivery], ['pickup', 'รับเอง', !modes.pickup]]} />
         {lendStove && <label className="flex min-h-12 items-center gap-3"><input type="checkbox" className="size-6 accent-chili" checked={c.stove} onChange={e => setC({ ...c, stove: e.target.checked })} />ยืมเตา 1 ชุด</label>}
-        {addons.map(a => { const q = extra[a.id] ?? 0; return <div key={a.id} className="flex items-center justify-between gap-2"><span>{a.name}<span className="block text-label text-muted"><Money satang={a.price} /></span></span><div className="flex items-center gap-2"><Button aria-label={`ลด ${a.name}`} disabled={!q} onClick={() => setExtra({ ...extra, [a.id]: q - 1 })}><Minus aria-hidden className="size-5" /></Button><output className="tnum min-w-6 text-center">{q}</output><Button aria-label={`เพิ่ม ${a.name}`} disabled={q >= 20} onClick={() => setExtra({ ...extra, [a.id]: q + 1 })}><Plus aria-hidden className="size-5" /></Button></div></div> })}
       </Card>
+      {addons.length > 0 && <ALaCarte items={addons} value={extra} onChange={setExtra} />}
 
       {c.mode === 'delivery' && <Card className="space-y-3">
         <h2 className="text-[1.1875rem] font-semibold">ส่งที่ไหน</h2>
@@ -100,7 +102,7 @@ export function CheckoutForm({ initial, menuName, modes, addons, slots, saved, d
 
       <Card>
         <h2 className="text-[1.1875rem] font-semibold">ยอดที่ต้องจ่าย</h2>
-        {quote ? <><Bill b={quote.breakdown} stove={c.stove} setName={menuName} />
+        {quote ? <><Bill b={quote.breakdown} stove={c.stove} lines={quote.snapshot.lines} />
           <ul className="mt-3 space-y-1 text-label text-muted">{quote.snapshot.returnDue && <li>คืนเตาภายใน {dateTimeTh(quote.snapshot.returnDue)}</li>}<li>{quote.snapshot.terms}</li><li>ราคานี้ใช้ได้ถึง {timeTh(quote.expiresAt)}</li></ul></>
           : !error && <div role="status" aria-label="กำลังคำนวณยอด" className="mt-3 h-40 animate-pulse rounded-xl bg-black/6" />}
         {change !== null && quote && <Notice tone="warn" className="mt-3" title="ราคาเปลี่ยนจากที่เห็น">ยอดใหม่{change >= 0 ? 'เพิ่ม' : 'ลด'} {formatBaht(Math.abs(change))} ตรวจแล้วกดยืนยันอีกครั้งถ้ารับได้</Notice>}
@@ -110,5 +112,22 @@ export function CheckoutForm({ initial, menuName, modes, addons, slots, saved, d
       </Card>
       <div className="safe-bottom sticky bottom-0 -mx-4 border-t border-line bg-cream px-4 pt-3"><Button type="submit" tone="chili" full disabled={!quote || pending || tooFar}><Busy on={pending}>{quote && c.mode === 'delivery' && !contact.pin && !contact.address ? 'เลือกจุดส่งก่อน' : quote ? `ยืนยันและไปชำระ ${formatBaht(quote.breakdown.totalSatang)}` : 'กำลังตรวจยอด'}</Busy></Button></div>
     </form>
+  )
+}
+/** Items sold one by one. A long menu folds into its sections; a section with something chosen stays open. */
+function ALaCarte({ items, value, onChange }: { items: Extra[]; value: Record<string, number>; onChange: (v: Record<string, number>) => void }) {
+  const long = items.length > 8
+  const row = (a: Extra) => { const q = value[a.id] ?? 0; return <li key={a.id} className="flex items-center justify-between gap-2 py-1.5"><span className="min-w-0">{a.name}<span className="block text-label text-muted"><Money satang={a.price} /></span></span><div className="flex shrink-0 items-center gap-2">{q > 0 && <><Button aria-label={`ลด ${a.name}`} onClick={() => onChange({ ...value, [a.id]: q - 1 })}><Minus aria-hidden className="size-5" /></Button><output className="tnum min-w-6 text-center font-semibold">{q}</output></>}<Button aria-label={`เพิ่ม ${a.name}`} disabled={q >= 20} onClick={() => onChange({ ...value, [a.id]: q + 1 })}><Plus aria-hidden className="size-5" /></Button></div></li> }
+  return (
+    <Card>
+      <h2 className="text-[1.1875rem] font-semibold">สั่งแยกเพิ่ม (à la carte)</h2><p className="text-label text-muted">ไม่บังคับ คิดราคาต่อชิ้น</p>
+      {SECTIONS.map(k => {
+        const mine = items.filter(a => a.section === k), n = mine.reduce((t, a) => t + (value[a.id] ?? 0), 0)
+        if (!mine.length) return null
+        const list = <ul>{mine.map(row)}</ul>
+        return long ? <details key={k} open={n > 0 || undefined} className="border-t border-line first-of-type:mt-2"><summary className="flex min-h-12 items-center justify-between font-semibold">{SECTION_TH[k]}<span className="text-label text-muted">{n ? `เลือก ${n}` : `${mine.length} อย่าง`}</span></summary>{list}</details>
+          : <section key={k} className="mt-3"><h3 className="text-label font-semibold text-muted">{SECTION_TH[k]}</h3>{list}</section>
+      })}
+    </Card>
   )
 }

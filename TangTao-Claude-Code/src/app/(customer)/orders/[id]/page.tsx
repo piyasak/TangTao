@@ -48,8 +48,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
       </Card>}
 
       <Card><h2 className="mb-1 text-[1.1875rem] font-semibold">รายการ</h2>
-        {b.lines.length > 1 && <ul className="mb-2 text-label text-muted">{b.lines.map(l => <li key={l.name}>{l.name} × {l.qty}</li>)}</ul>}
-        <Bill b={o.snapshot.breakdown} stove={o.snapshot.stove} setName={b.lines.length === 1 ? b.lines[0]!.name : undefined} />
+        <Bill b={o.snapshot.breakdown} stove={o.snapshot.stove} lines={o.snapshot.lines} />
         <dl className="mt-3 border-t border-dashed border-line pt-2"><Row label={o.fulfillment === 'delivery' ? 'ส่งที่บ้าน' : 'รับเอง'}>{dateTimeTh(o.slot_at)}</Row>{contact?.address && <Row label="จุดสังเกต">{contact.address}</Row>}
           {b.refunds.filter(r => r.status !== 'rejected').map(r => <Row key={r.id} label={r.status === 'succeeded' ? 'คืนแล้ว' : 'กำลังดำเนินการคืน'}><Money satang={r.total_satang} /></Row>)}</dl>
         {pin && <div className="mt-3 space-y-2"><MapPreview pin={pin} label="จุดส่งของออเดอร์นี้" /><a className={buttonStyle({ full: true })} href={mapsLink(pin)} target="_blank" rel="noopener noreferrer">เปิดจุดส่งใน Google Maps</a></div>}
