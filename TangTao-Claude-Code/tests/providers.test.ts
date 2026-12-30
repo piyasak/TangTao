@@ -45,9 +45,9 @@ describe('LINE push', () => {
   afterAll(() => db.close())
   it('does not resend an attempted message once LINE has forgotten its retry key', async () => {
     const push = vi.spyOn(line, 'pushToFounder').mockResolvedValue('sent')
+    await db.exec('delete from outbox; delete from jobs')
     await db.tx(async tx => {
       const now = await clock(tx)
-      await tx.q('delete from outbox'); await tx.q('delete from jobs')
       await tx.q(`insert into auth_identities (provider, subject, profile_id) values ('line_founder','U-test',$1) on conflict do nothing`, [P.founder])
       for (const [key, hours, replays] of [['old', 30, 1], ['recent', 2, 1]] as const)
         await tx.q(`insert into outbox (channel, recipient_id, template, body, automated, dedupe_key, run_at, created_at, replays) select 'line_founder',$1,'test',$2::text,false,$2::text,$3,$4,$5`, [P.founder, key, now, new Date(now.getTime() - hours * 3_600_000), replays])

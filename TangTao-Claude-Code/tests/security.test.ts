@@ -26,6 +26,19 @@ const n = async (sql: string, p: unknown[] = []) => (await one(`select count(*):
 const see = (who: string | null, sql: string, p: unknown[] = []) => db.asUser(who, tx => tx.q(sql, p))
 const chat = async (text: string) => opsChat(db, await actorOf(db, P.founder), { text }, 'web')
 
+describe('the app database login', () => {
+  const asApp = (sql: string) => db.tx(async tx => { await tx.q('set local role tangtao_app'); return tx.q(sql) })
+  it('reads and changes rows, and cannot delete them or weaken the database', async () => {
+    expect(await asApp('select 1 from auth_identities')).not.toHaveLength(0)
+    await asApp('update app_settings set updated_at = updated_at')
+    for (const sql of ['delete from jobs', 'truncate audit_log', 'alter table audit_log disable trigger all', 'drop table jobs', 'create table public.x (id int)', 'alter table orders disable row level security', 'alter role tangtao_app superuser'])
+      await expect(asApp(sql), sql).rejects.toThrow(/permission denied|must be owner/)
+  })
+  it('can still step down to a signed-in person or a visitor', async () => {
+    for (const role of ['authenticated', 'anon']) await expect(db.tx(async tx => { await tx.q('set local role tangtao_app'); await tx.q(`set local role ${role}`); return tx.q('select 1 from auth_identities') })).rejects.toThrow(/permission denied/)
+  })
+})
+
 describe('T06 tenant isolation in the database', () => {
   it('shows each person only their own orders, even with the right id', async () => {
     const o = await one(`select id from orders where customer_id = $1 and branch_id = $2 limit 1`, [P.ploy, B.lomwong])
