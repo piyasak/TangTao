@@ -26,8 +26,8 @@ const AUDIT_TH: Record<string, string> = {
   'statement.approve': 'ปิดรอบรายงาน', 'statement.record_paid': 'บันทึกการโอนให้ร้าน', 'store.profile': 'แก้ข้อมูลร้าน', 'store.menu': 'แก้เมนู', 'store.slot': 'แก้รอบขาย', 'store.stove': 'แก้รายการเตา', 'store.open': 'เปิดหรือปิดรับออเดอร์', 'store.submit': 'ส่งร้านให้ตรวจ', 'ticket.recheck': 'ส่งตรวจซ้ำ', 'ticket.resolve': 'ปิดเคส', 'ticket.post_missing_deposit': 'บันทึกมัดจำที่ตกหล่น',
 }
 export const auditTh = (a: string) => AUDIT_TH[a] ?? a
-/** What one AI answer costs a store. Approval brings 100. */
-export const AI_CREDITS = { text: 1, photo: 5 } as const
+/** What one AI answer costs a store. Approval brings 100, enough for 5 pictures; text is free so it never eats into them. */
+export const AI_CREDITS = { text: 0, photo: 20 } as const
 /** À la carte sections in the order a hot-pot menu is read. */
 export const SECTIONS = ['meat', 'seafood', 'vegetable', 'noodle', 'sauce', 'drink', 'other'] as const
 export type Section = (typeof SECTIONS)[number]

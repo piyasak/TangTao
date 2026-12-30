@@ -26,7 +26,7 @@ const merchantOf = `(select merchant_id from branches where id = $1)`
 /** Takes the credits first and gives them back when no usable answer came. */
 async function withCredits<T>(db: Db, branchId: string, usageId: string, cost: number, fn: () => Promise<T>): Promise<T> {
   try { return await fn() } catch (e) {
-    await db.tx(tx => tx.q(`insert into ai_credits (merchant_id, delta, reason, key) values (${merchantOf}, $2, 'returned', $3) on conflict (key) do nothing`, [branchId, cost, `returned:${usageId}`]))
+    if (cost) await db.tx(tx => tx.q(`insert into ai_credits (merchant_id, delta, reason, key) values (${merchantOf}, $2, 'returned', $3) on conflict (key) do nothing`, [branchId, cost, `returned:${usageId}`]))
     throw e
   }
 }
@@ -41,9 +41,10 @@ async function reserve(db: Db, branchId: string, purpose: keyof typeof DAILY, mo
     if (s.spent + micro > s.budget || mine.stores + micro > s.budget * STORES_SHARE) throw new AppError('RATE_LIMITED', 'ครบงบ AI ของวันนี้แล้ว ทำเองได้ตามปกติ')
     const { id: merchantId, status } = await tx.one<{ id: string; status: string }>('select m.id, m.status from branches b join merchants m on m.id = b.merchant_id where b.id = $1', [branchId])
     const left = await creditsLeft(tx, merchantId)
-    if (left < credits) throw new AppError('RATE_LIMITED', status === 'approved' ? `เครดิต AI เหลือ ${left} ไม่พอ ต้องใช้ ${credits} ทำเองได้ตามปกติ` : 'เครดิต AI 100 จะเข้าเมื่อร้านผ่านการอนุมัติ ตอนนี้ทำเองได้ตามปกติ')
+    if (status !== 'approved') throw new AppError('RATE_LIMITED', 'ใช้ AI ช่วยได้เมื่อร้านผ่านการอนุมัติ ตอนนี้ทำเองได้ตามปกติ')
+    if (left < credits) throw new AppError('RATE_LIMITED', `เครดิต AI เหลือ ${left} ไม่พอ ต้องใช้ ${credits} ทำเองได้ตามปกติ`)
     const row = await tx.one<{ id: string }>('insert into ai_usage (conversation_id, provider, model, input_tokens, output_tokens, cost_microusd, business_date, at, branch_id, purpose) values ($1,$2,$3,$4,$5,$6,$7::date,$8,$9,$10) returning id', [randomUUID(), config().grok.provider, model, inTok, outTok, micro, day, now, branchId, purpose])
-    await tx.q(`insert into ai_credits (merchant_id, delta, reason, key) values ($1, $2, 'used', $3)`, [merchantId, -credits, `used:${row.id}`])
+    if (credits) await tx.q(`insert into ai_credits (merchant_id, delta, reason, key) values ($1, $2, 'used', $3)`, [merchantId, -credits, `used:${row.id}`])
     return row.id
   })
 }

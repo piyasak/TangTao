@@ -46,11 +46,12 @@ describe('running a store', () => {
     await save(P.somchai, { ...item, id, version: v.version, name: 'มีรูป', active: false }) // sold out keeps the photo
     expect(await db.tx(tx => tx.one('select photo_id, active from menus where id = $1', [id]))).toEqual({ photo_id: p.id, active: false }); expect(await seen(null)).toBe(0)
   })
+  const topUp = (key: string) => db.tx(tx => tx.q(`insert into ai_credits (merchant_id, delta, reason, key) values ($1, 1000, 'returned', $2)`, [M.lomwong, key]))
   it('lets AI suggest without saving a menu, within the store’s own daily limit', async () => {
     const [somchai, malee] = await Promise.all([actorOf(db, P.somchai), actorOf(db, P.malee)])
     const ask = (body: object, a = somchai) => menuAi(db, a, B.lomwong, menuAiInput.parse({ kind: 'addon', ...body }))
     const count = () => db.tx(tx => tx.one<{ n: number }>('select count(*)::int as n from menus')).then(r => r.n)
-    const n = await count()
+    const n = await count(); await topUp('daily limit, not credits')
     expect(await ask({ action: 'text', name: 'กุ้งสด' })).toMatchObject({ suggestion: { name: 'กุ้งสด', section: 'seafood' } })
     expect(await ask({ action: 'photo', name: 'กุ้งสด' })).toMatchObject({ photo: { ai: 'made' } })
     expect(await ask({ action: 'photo', photoId: (await photo()).id })).toMatchObject({ photo: { ai: 'improved' } })
@@ -73,11 +74,11 @@ describe('running a store', () => {
     const review = async (decision: 'approve' | 'request_changes') => { const m = await db.tx(tx => tx.one<{ version: number }>('select version from merchants where id = $1', [M.khrua])); return db.tx(tx => reviewMerchant(tx, founder, M.khrua, { decision, version: m.version, reason: 'ข้อมูลครบ' })) }
     await review('approve'); expect(await left(M.khrua)).toBe(100)
     await db.tx(tx => tx.q(`update merchants set status = 'submitted' where id = $1`, [M.khrua])); await review('approve'); expect(await left(M.khrua)).toBe(100)
-    await ask(); expect(await left(M.khrua)).toBe(95)
+    await menuAi(db, nok, B.khrua, menuAiInput.parse({ action: 'text', kind: 'set', name: 'x' })); expect(await left(M.khrua)).toBe(100)
+    for (let i = 4; i >= 0; i--) { await ask(); expect(await left(M.khrua)).toBe(i * 20) }
     expect(await db.asUser(P.somchai, tx => tx.q('select 1 from ai_credits where merchant_id = $1', [M.khrua]))).toEqual([])
     await expect(db.tx(tx => tx.q('update ai_credits set delta = 999'))).rejects.toThrow(/append-only/)
-    await db.tx(tx => tx.q(`insert into ai_credits (merchant_id, delta, reason, key) values ($1, -92, 'used', 'test')`, [M.khrua]))
-    await expect(ask()).rejects.toMatchObject({ code: 'RATE_LIMITED' }); expect(await left(M.khrua)).toBe(3)
+    await expect(ask()).rejects.toMatchObject({ code: 'RATE_LIMITED' }); expect(await left(M.khrua)).toBe(0)
   })
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
   it('asks xAI the documented way, charges the price, and stays off without one', async () => {
