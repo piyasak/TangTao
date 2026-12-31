@@ -3,7 +3,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { Db } from '@/server/db'
 import { B, DEMO_START, M, MENU, P } from '@/server/demo/fixtures'
 import { bangkokDate, shiftDate } from '@/domain/time'
-import { createQuote } from '@/server/services/orders'
+import { payOrder, placeOrder } from '@/server/demo/seed'
+import { searchCatalog } from '@/server/services/catalog'
+import { createQuote, lastMeal } from '@/server/services/orders'
 import { merchantConfig, merchantConfigInput } from '@/server/services/partners'
 import { creditsLeft, DAILY, menuAi, menuAiInput, parseSuggestion } from '@/server/ai/menu'
 import { getFile } from '@/server/adapters/storage'
@@ -118,5 +120,17 @@ describe('running a store', () => {
     await expect(quote([{ menuId: id, qty: 2 }])).rejects.toMatchObject({ code: 'INVALID' })
     const other = await db.tx(tx => tx.one<{ id: string }>(`insert into menus (branch_id, category, kind, name, price_satang, section) values ($1, 'shabu', 'addon', 'ของร้านอื่น', 100, 'other') returning id`, [B.suan]))
     await expect(quote([set, { menuId: other.id, qty: 1 }])).rejects.toMatchObject({ code: 'INVALID' })
+  })
+  it('sells a whole set at one price: the order counts sets, not people, and an older page cannot turn it back', async () => {
+    const whole = { action: 'menu', category: 'grill', kind: 'set', name: 'ชุดเหมา', priceSatang: 59900, gramsPerPerson: 1000, active: true }
+    const { id } = await save(P.somchai, { ...whole, pricePer: 'set', photoId: (await photo()).id })
+    const read = () => db.tx(tx => tx.one('select price_per, version from menus where id = $1', [id]))
+    await save(P.somchai, { ...whole, id, version: (await read()).version }); expect((await read()).price_per).toBe('set')
+    const at = (people: number) => db.tx(async tx => (await searchCatalog(tx, { people, fulfillment: 'delivery', stove: false })).options.find(o => o.menuId === id)!)
+    expect((await at(1)).totalSatang).toBe(64900); expect(await at(12)).toMatchObject({ per: 'set', totalSatang: 64900, perPersonSatang: null })
+    const { orderId } = await placeOrder(db, { menu: id, people: 2, stove: false })
+    expect(await db.tx(tx => tx.one('select diners, sets, food_satang from orders where id = $1', [orderId]))).toEqual({ diners: null, sets: 2, food_satang: 119800 })
+    await payOrder(db, orderId)
+    expect(await db.tx(tx => lastMeal(tx, P.ploy))).toMatchObject({ diners: null, sets: 2, menu_id: id })
   })
 })

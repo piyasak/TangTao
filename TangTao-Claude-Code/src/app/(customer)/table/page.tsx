@@ -11,7 +11,7 @@ import { TableBuilder } from './builder'
 
 export const metadata = { title: 'จัดโต๊ะ 3 มิติ', robots: { index: false } }
 const params = z.object({
-  set: z.uuid().optional().catch(undefined), store: z.string().regex(/^[a-z0-9-]+$/).optional().catch(undefined), people: z.coerce.number().int().min(1).max(12).catch(4),
+  set: z.uuid().optional().catch(undefined), store: z.string().regex(/^[a-z0-9-]+$/).optional().catch(undefined), people: z.coerce.number().int().min(1).max(12).catch(4), sets: z.coerce.number().int().min(1).max(12).catch(1),
   mode: z.enum(['delivery', 'pickup']).catch('delivery'), stove: z.enum(['1', '0']).catch('1'), slot: z.iso.datetime().optional().catch(undefined),
 })
 export default async function TablePage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
@@ -28,8 +28,8 @@ export default async function TablePage({ searchParams }: { searchParams: Promis
   return (
     <main id="main" className="mx-auto max-w-[1080px] p-4 pb-10">
       <PageTitle title="จัดโต๊ะของคุณ">ดูว่าได้อะไรบ้าง ก่อนสั่งจริง</PageTitle>
-      {now ? <TableBuilder people={p.people} keep={{ mode: p.mode, stove: stove ? '1' : '0', ...(p.slot ? { slot: p.slot } : {}) }} oneStore={!!p.store} sets={options.map(o => ({ id: o.menuId, name: o.menuName }))}
-        set={{ id: now.menuId, name: now.menuName, store: now.branchName, slug: now.branchSlug, branchId: now.branchId, category: now.category, gramsPerPerson: now.gramsPerPerson, unitSatang: now.unitSatang, slotId: slot?.id ?? null, round: slot ? dateTimeTh(slot.at) : null }}
+      {now ? <TableBuilder people={p.people} count={p.sets} keep={{ mode: p.mode, stove: stove ? '1' : '0', ...(p.slot ? { slot: p.slot } : {}) }} oneStore={!!p.store} sets={options.map(o => ({ id: o.menuId, name: o.menuName }))}
+        set={{ id: now.menuId, name: now.menuName, store: now.branchName, slug: now.branchSlug, branchId: now.branchId, category: now.category, per: now.per, grams: now.grams, unitSatang: now.unitSatang, slotId: slot?.id ?? null, round: slot ? dateTimeTh(slot.at) : null }}
         items={items.map(i => ({ id: i.id, name: i.name, priceSatang: i.priceSatang, section: i.section }))} /> : <Empty title="ยังไม่มีร้านเปิดตอนนี้" />}
     </main>
   )

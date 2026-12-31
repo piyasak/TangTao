@@ -41,7 +41,7 @@ export default async function Shop({ searchParams }: { searchParams: Promise<Rec
   const table = (o: SetOption) => `/table?${new URLSearchParams({ store: o.branchSlug, set: o.menuId, people: String(p.people), mode: p.mode, stove: p.stove, ...(p.slot ? { slot: p.slot } : {}) })}`
   const meal = actor && !p.set && !p.store ? await readAs(actor, tx => lastMeal(tx, actor.id)) : null
   const mealStove = lendStove && !!meal?.stove
-  const same = meal ? (await db.tx(tx => searchCatalog(tx, { area: meal.area, people: meal.diners, budgetSatang: null, fulfillment: meal.fulfillment, stove: mealStove, menuId: meal.menu_id }))).options[0] : undefined
+  const same = meal ? (await db.tx(tx => searchCatalog(tx, { area: meal.area, people: meal.diners ?? p.people, budgetSatang: null, fulfillment: meal.fulfillment, stove: mealStove, menuId: meal.menu_id }))).options[0] : undefined
   const next = same && (same.unavailable ? same.nextSlot : { id: same.slotId!, at: same.slotAt! })
   const within = c.options.filter(o => !o.unavailable && !o.overBudget)
   const again = meal?.extras as { id: string; qty: number; price: number }[] | null | undefined ?? []
@@ -49,7 +49,8 @@ export default async function Shop({ searchParams }: { searchParams: Promise<Rec
   const groups = near && !p.set && !p.store ? byRange(c.options) : null
   const best = (groups ? groups.flatMap(g => g.items) : c.options).find(o => !o.unavailable && !o.overBudget)
   const query = (more: Record<string, string>) => `/shop?${new URLSearchParams({ people: String(p.people), mode: p.mode, stove: p.stove, ...(p.slot ? { slot: p.slot } : {}), ...(p.budget ? { budget: String(p.budget) } : {}), ...more })}`
-  const from = within.length ? Math.min(...within.map(o => o.perPersonSatang)) : null
+  const perHead = within.flatMap(o => o.perPersonSatang ?? [])
+  const from = perHead.length ? { by: 'คน', satang: Math.min(...perHead) } : within.length ? { by: 'ชุด', satang: Math.min(...within.map(o => o.unitSatang)) } : null
   const store = p.store ? await db.tx(tx => storePage(tx, p.store!)) : null
   // One card per restaurant, in the order its best set earned.
   const stores = (items: SetOption[]) => [...new Set(items.map(o => o.branchId))].map(id => { const sets = items.filter(o => o.branchId === id); return <Store key={id} sets={sets} best={best} stove={p.stove === '1'} url={url} table={table} page={query({ store: sets[0]!.branchSlug })} pickup={query({ mode: 'pickup' })} /> })
@@ -59,7 +60,7 @@ export default async function Shop({ searchParams }: { searchParams: Promise<Rec
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1 text-label text-[#fff1c7]"><MapPin aria-hidden className="size-4" />{!c.area ? 'ยังไม่มีพื้นที่ให้บริการ' : groups && !p.area ? 'ร้านใกล้คุณ' : c.area.name_th}</p>
         <h1 className="mt-1 text-[1.75rem] font-bold leading-[2.6rem]">วันนี้ตั้งเตากันกี่คนดี?</h1>
-        <p className="mt-1 text-[#fff1c7]">{p.mode === 'delivery' ? 'ส่งถึงบ้าน' : 'ไปรับที่ร้าน'}{lendStove && ' มีเตาให้ยืม'}{from !== null && <> <span className="whitespace-nowrap">เริ่มคนละ <Money satang={from} className="font-semibold text-white" /></span></>}</p>
+        <p className="mt-1 text-[#fff1c7]">{p.mode === 'delivery' ? 'ส่งถึงบ้าน' : 'ไปรับที่ร้าน'}{lendStove && ' มีเตาให้ยืม'}{from !== null && <> <span className="whitespace-nowrap">เริ่ม{from.by}ละ <Money satang={from.satang} className="font-semibold text-white" /></span></>}</p>
       </div>
       <Grill className="-mr-2 w-[42%] max-w-48 shrink-0" />
     </div>
@@ -70,8 +71,8 @@ export default async function Shop({ searchParams }: { searchParams: Promise<Rec
         {store && <StoreHead store={store} distanceM={near && store.pin ? metresBetween(near, store.pin) : null} back={query({})} />}
         <ShopControls hero={hero} near={!!near} lendStove={lendStove} value={{ area: near ? p.area ?? '' : c.area?.slug ?? '', cat: p.cat ?? '', people: p.people, budget: p.budget ? String(p.budget) : '', mode: p.mode, stove: p.stove === '1', slot: c.slotAt ?? '', set: p.set ?? '', store: p.store ?? '' }} areas={c.areas} times={c.times.map(t => ({ value: t, day: dayTh(t, at), time: timeTh(t) }))} />
         {meal && same && next && <Card className="border-herb"><h2 className="flex items-center gap-2 text-[1.1875rem] font-semibold"><RotateCcw aria-hidden className="size-5 text-herb" />สั่งเหมือนครั้งก่อน</h2>
-          <p>{same.menuName} · {meal.diners} คน · {meal.fulfillment === 'delivery' ? 'ส่งที่เดิม' : 'รับเอง'}{mealStove && ' · ยืมเตา'}{again.length > 0 && ` · สั่งแยก ${again.length} อย่าง`}</p><p className="text-muted">รอบ {dayTh(next.at, at)} {timeTh(next.at)}</p>
-          <Link className={cn(buttonStyle({ tone: 'herb', full: true }), 'mt-3')} href={`/checkout?${new URLSearchParams({ branch: same.branchId, menu: same.menuId, slot: next.id, people: String(meal.diners), mode: meal.fulfillment, stove: mealStove ? '1' : '0', ...(again.length ? { extra: again.map(x => `${x.id}:${x.qty}`).join(',') } : {}) })}`}>สั่งเหมือนเดิม <Money satang={same.totalSatang + again.reduce((n, x) => n + x.qty * x.price, 0)} /></Link></Card>}
+          <p>{same.menuName} · {meal.sets ? `${meal.sets} ชุด` : `${meal.diners} คน`} · {meal.fulfillment === 'delivery' ? 'ส่งที่เดิม' : 'รับเอง'}{mealStove && ' · ยืมเตา'}{again.length > 0 && ` · สั่งแยก ${again.length} อย่าง`}</p><p className="text-muted">รอบ {dayTh(next.at, at)} {timeTh(next.at)}</p>
+          <Link className={cn(buttonStyle({ tone: 'herb', full: true }), 'mt-3')} href={`/checkout?${new URLSearchParams({ branch: same.branchId, menu: same.menuId, slot: next.id, people: String(meal.diners ?? p.people), ...(meal.sets ? { sets: String(meal.sets) } : {}), mode: meal.fulfillment, stove: mealStove ? '1' : '0', ...(again.length ? { extra: again.map(x => `${x.id}:${x.qty}`).join(',') } : {}) })}`}>สั่งเหมือนเดิม <Money satang={same.totalSatang + (Math.max(1, meal.sets ?? 1) - 1) * same.unitSatang + again.reduce((n, x) => n + x.qty * x.price, 0)} /></Link></Card>}
       </div>
       <div className="min-w-0 space-y-4">
         {!p.set && !p.store && c.options.length > 0 && <Near from={chosen ? 'chosen' : near ? 'last' : null} start={pinOf(c.area) ?? BANGKOK} />}
@@ -107,7 +108,7 @@ function Store({ sets, best, stove, url, table, page, pickup }: { sets: SetOptio
       <div className="mt-2 flex flex-wrap items-center gap-2">{b.unavailable ? <Badge tone="bad">{WHY[b.unavailable]}</Badge> : <><Badge tone="good">ว่าง {b.slotsLeft} คิว</Badge>{stove && <Badge tone="info" icon={Flame}>เตาว่าง {b.freeStoves}</Badge>}</>}</div>
       <ul className="mt-2 divide-y divide-dashed divide-line">{shown.map(o => { const slot = o.unavailable ? o.nextSlot?.id : o.slotId; return (
         <li key={o.menuId} data-menu={o.menuId} className="py-3">
-          <div className="flex items-center gap-3">{o.photo ? <MenuPhoto photo={o.photo} name={o.menuName} small className="size-24" /> : <DishArt category={o.category} className="size-24 shrink-0" />}<div className="min-w-0 flex-1"><h4 className="font-semibold">{o.menuName}</h4><p className="text-label text-muted">เนื้อ {o.gramsPerPerson} กรัมต่อคน</p><p><Money satang={o.perPersonSatang} className="text-[1.1875rem] font-semibold text-chili" /> ต่อคน</p>{o.overBudget && <Badge tone="warn">เกินงบที่ตั้งไว้</Badge>}</div></div>
+          <div className="flex items-center gap-3">{o.photo ? <MenuPhoto photo={o.photo} name={o.menuName} small className="size-24" /> : <DishArt category={o.category} className="size-24 shrink-0" />}<div className="min-w-0 flex-1"><h4 className="font-semibold">{o.menuName}</h4><p className="text-label text-muted">เนื้อ {o.grams.toLocaleString('en-US')} กรัม{o.per === 'set' ? 'ทั้งชุด' : 'ต่อคน'}</p><p><Money satang={o.perPersonSatang ?? o.unitSatang} className="text-[1.1875rem] font-semibold text-chili" /> {o.per === 'set' ? 'ต่อชุด' : 'ต่อคน'}</p>{o.overBudget && <Badge tone="warn">เกินงบที่ตั้งไว้</Badge>}</div></div>
           <p className="mt-2 text-label text-muted">ยอดชำระ <Money satang={o.totalSatang} />{o.depositSatang > 0 && <> รวมมัดจำ <Money satang={o.depositSatang} /></>}</p>
           {slot && <div className="mt-2 grid grid-cols-2 gap-2"><SeeTable o={o} href={table(o)} />
             <Link className={buttonStyle({ tone: o === best ? 'chili' : 'plain' })} href={url(o, slot)} aria-label={o.unavailable ? undefined : `เลือกชุดนี้ ${o.menuName} ${o.branchName}`}>{o.unavailable ? `เลือกรอบ ${dateTimeTh(o.nextSlot!.at)}` : 'เลือกชุดนี้'}</Link></div>}
@@ -131,10 +132,10 @@ function Option({ o, first, people, stove, url, table, pickup }: { pickup: strin
       <h3 className="mt-2 text-[1.1875rem] font-semibold">{o.menuName}</h3>
       <p className="text-muted">{o.branchName} · {CATEGORY_TH[o.category]}{away(o.distanceM)}</p>
       <p className="mt-1 text-label">{o.description}</p>
-      <p className="mt-1 flex items-center gap-1.5 text-label text-muted"><Scale aria-hidden className="size-4" />เนื้อรวม {(o.gramsPerPerson * people).toLocaleString('en-US')} กรัม ({o.gramsPerPerson} ต่อคน)</p>
+      <p className="mt-1 flex items-center gap-1.5 text-label text-muted"><Scale aria-hidden className="size-4" />{o.per === 'set' ? <>เนื้อทั้งชุด {o.grams.toLocaleString('en-US')} กรัม</> : <>เนื้อรวม {(o.grams * people).toLocaleString('en-US')} กรัม ({o.grams} ต่อคน)</>}</p>
       {o.extras > 0 && <p className="text-label text-muted">สั่งแยกเพิ่มได้อีก {o.extras} อย่าง</p>}
-      <div className="mt-3 flex items-end justify-between gap-3 border-t border-dashed border-line pt-3"><span>เฉลี่ยต่อคน<span className="block text-label text-muted">รวมค่าส่ง ไม่รวมมัดจำ</span></span><Money satang={o.perPersonSatang} className="text-total font-semibold text-chili" /></div>
-      <dl className="text-label"><Row label={`อาหาร ${people} คน รวมค่าส่ง`}><Money satang={o.mealSatang} /></Row><Row label={stove ? 'มัดจำเตา ได้คืน' : 'ไม่ยืมเตา'}><Money satang={o.depositSatang} /></Row><Row label="ยอดชำระ" strong><Money satang={o.totalSatang} /></Row></dl>
+      <div className="mt-3 flex items-end justify-between gap-3 border-t border-dashed border-line pt-3">{o.per === 'set' ? <span>ราคาต่อชุด<span className="block text-label text-muted">กินกี่คนก็ราคาเดียว</span></span> : <span>เฉลี่ยต่อคน<span className="block text-label text-muted">รวมค่าส่ง ไม่รวมมัดจำ</span></span>}<Money satang={o.perPersonSatang ?? o.unitSatang} className="text-total font-semibold text-chili" /></div>
+      <dl className="text-label"><Row label={`อาหาร ${o.per === 'set' ? '1 ชุด' : `${people} คน`} รวมค่าส่ง`}><Money satang={o.mealSatang} /></Row><Row label={stove ? 'มัดจำเตา ได้คืน' : 'ไม่ยืมเตา'}><Money satang={o.depositSatang} /></Row><Row label="ยอดชำระ" strong><Money satang={o.totalSatang} /></Row></dl>
       {stove && o.returnDue && <p className="text-label text-muted">คืนเตาภายใน {dateTimeTh(o.returnDue)}</p>}
       {o.unavailable
         ? o.unavailable === 'too_far' ? o.pickup && <Link className={cn(buttonStyle({ full: true }), 'mt-3')} href={pickup}>ไปรับเองที่ร้าน</Link> : o.nextSlot ? <Link className={cn(buttonStyle({ full: true }), 'mt-3')} href={url(o, o.nextSlot.id)}>เลือกรอบ {dateTimeTh(o.nextSlot.at)}</Link> : <button type="button" disabled className={cn(buttonStyle({ full: true }), 'mt-3')}>ยังไม่มีรอบว่าง</button>

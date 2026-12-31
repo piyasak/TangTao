@@ -81,7 +81,7 @@ async function writeText(db: Db, branchId: string, input: Input): Promise<MenuSu
   const id = await reserve(db, branchId, 'menu_text', g.model ?? 'mock', IN, RESERVED_OUTPUT_TOKENS, tokenCost(IN, RESERVED_OUTPUT_TOKENS), AI_CREDITS.text)
   return withCredits(db, branchId, id, AI_CREDITS.text, async () => {
   if (g.provider === 'mock') { await settle(db, id, 200, 60, tokenCost(200, 60)); return mockText(input) }
-  const asked = JSON.stringify({ kind: input.kind === 'set' ? 'ชุดคิดต่อคน' : 'สั่งแยกต่อชิ้น', name: redact(input.name), description: redact(input.description) })
+  const asked = JSON.stringify({ kind: input.kind === 'set' ? 'ชุดอาหาร' : 'สั่งแยกต่อชิ้น', name: redact(input.name), description: redact(input.description) })
   const json = await post('responses', { model: g.model, store: false, max_output_tokens: 600, input: [{ role: 'system', content: TEXT_SYSTEM }, { role: 'user', content: [...(photo ? [{ type: 'input_image', image_url: photo.dataUri, detail: 'high' }] : []), { type: 'input_text', text: asked }] }] }, g.timeoutMs)
   const { text, inTok, outTok, micro } = readText(json)
   await settle(db, id, inTok, outTok, Math.max(micro, tokenCost(inTok, outTok)))
@@ -128,7 +128,7 @@ async function makePhoto(db: Db, actor: Actor, branchId: string, input: Input): 
 }
 function mockText({ name, kind }: Input): MenuSuggestion {
   const has = (r: RegExp) => r.test(name)
-  const section = has(/กุ้ง|หมึก|หอย|ปลา|ลูกชิ้น|ปู/) ? 'seafood' : has(/ผัก|เห็ด|ข้าวโพด/) ? 'vegetable' : has(/เส้น|หมี่|ข้าว|ไข่/) ? 'noodle' : has(/น้ำจิ้ม|ซุป/) ? 'sauce' : has(/น้ำ|ชา|โค้ก/) ? 'drink' : 'meat'
+  const section = has(/กุ้ง|หมึก|หอย|ปลา|ลูกชิ้น|ปู/) ? 'seafood' : has(/ผัก|เห็ด|ข้าวโพด/) ? 'vegetable' : has(/เส้น|หมี่|ข้าว|ไข่/) ? 'noodle' : has(/น้ำจิ้ม|ซุป/) ? 'sauce' : has(/น้ำ|ชา|โค้ก/) ? 'drink' : has(/หมู|สามชั้น|เบคอน/) || !name ? 'pork' : has(/วัว|เนื้อ/) ? 'beef' : 'meat'
   return { name: name || (kind === 'set' ? 'ชุดหมูกระทะ (ตัวอย่าง)' : 'หมูสไลซ์ (ตัวอย่าง)'), description: kind === 'set' ? 'หมู ผักรวม และน้ำจิ้ม (ข้อความตัวอย่างจาก AI จำลอง)' : `${SECTION_TH[section]} (ข้อความตัวอย่าง)`, section, category: has(/ชาบู|สุกี้/) ? 'shabu' : has(/แจ่ว/) ? 'jaew' : 'grill' }
 }
 /** A drawing, so nobody mistakes the demo for a real result. */

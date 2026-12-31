@@ -36,7 +36,7 @@ export function ProfileForm({ url, b }: { url: string; b: { version: number; nam
     </form>
   )
 }
-interface MenuRow { id: string; version: number; category: string; kind: string; name: string; description: string; price: number; grams: number; active: boolean; section: Section | null; photo: Photo | null }
+interface MenuRow { id: string; version: number; category: string; kind: string; name: string; description: string; price: number; per: string; grams: number; active: boolean; section: Section | null; photo: Photo | null }
 const branchUrl = (configUrl: string) => configUrl.replace(/\/config$/, '')
 export function MenuForm({ url, m, ai }: { url: string; m?: MenuRow; ai: AiHelp }) {
   const [photo, setPhoto] = useState(m?.photo ?? null)
@@ -45,19 +45,21 @@ export function MenuForm({ url, m, ai }: { url: string; m?: MenuRow; ai: AiHelp 
   const [category, setCategory] = useState(m?.category ?? 'grill')
   const [open, setOpen] = useState(false)
   const [section, setSection] = useState<Section>(m?.section ?? 'other')
-  const kind = m?.kind ?? 'set'
+  const [per, setPer] = useState(m?.per ?? 'person')
+  const kind = m?.kind ?? 'set', whole = kind === 'set' && per === 'set'
   const { run, pending, error } = useAction()
   return (
     <>
       <Button tone={m ? 'plain' : 'herb'} aria-label={m ? `แก้ไข ${m.name}` : undefined} onClick={() => setOpen(true)}>{m ? 'แก้ไข' : 'เพิ่มชุด'}</Button>
       <Sheet open={open} onOpenChange={setOpen} title={m ? 'แก้ไขเมนู' : 'เพิ่มชุดอาหาร'} description="ราคาใหม่มีผลกับออเดอร์ถัดไป ลูกค้าที่กำลังสั่งจะเห็นส่วนต่างก่อนยืนยัน">
-        <form className="space-y-3" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); void run(url, { action: 'menu', ...(m ? { id: m.id, version: m.version } : {}), category, kind, ...(kind === 'addon' ? { section } : {}), name, description, ...(photo ? { photoId: photo.id } : {}), priceSatang: toSatang(String(f.get('price'))), gramsPerPerson: Number(f.get('grams') ?? 0), active: f.has('active') }, { onOk: () => { setOpen(false); if (!m) { setPhoto(null); setName(''); setDescription('') } } }) }}>
+        <form className="space-y-3" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); void run(url, { action: 'menu', ...(m ? { id: m.id, version: m.version } : {}), category, kind, ...(kind === 'addon' ? { section } : {}), name, description, ...(photo ? { photoId: photo.id } : {}), priceSatang: toSatang(String(f.get('price'))), pricePer: whole ? 'set' : 'person', gramsPerPerson: Number(f.get('grams') ?? 0), active: f.has('active') }, { onOk: () => { setOpen(false); if (!m) { setPhoto(null); setName(''); setDescription('') } } }) }}>
           <Field label="ชื่อเมนู"><input name="name" className={inputStyle} required maxLength={120} value={name} onChange={e => setName(e.target.value)} /></Field>
           <PhotoField branchUrl={branchUrl(url)} ai={ai} dish={{ name, description, kind }} value={photo} onChange={setPhoto} onSuggest={x => { setName(x.name); setDescription(x.description); setSection(x.section as Section); setCategory(x.category) }} />
           {kind === 'addon' ? <Choice legend="หมวด" name="section" value={section} onChange={v => setSection(v as Section)} options={SECTIONS.map(k => [k, SECTION_TH[k]])} />
           : <Choice legend="ประเภท" name="category" value={category} onChange={setCategory} options={[['grill', 'หมูกระทะ'], ['shabu', 'ชาบู'], ['jaew', 'แจ่วฮ้อน']]} />}
-          <Field label={kind === 'set' ? 'ราคาต่อคน (บาท)' : 'ราคา (บาท)'}><input name="price" {...MONEY} defaultValue={m ? toBaht(m.price) : ''} /></Field>
-          {kind === 'set' && <Field label="น้ำหนักเนื้อต่อคน (กรัม)"><input name="grams" type="number" min={0} max={3000} className={inputStyle} required defaultValue={m?.grams ?? 250} /></Field>}
+          {kind === 'set' && <Choice legend="คิดราคา" name="per" value={per} onChange={setPer} options={[['person', 'ต่อคน'], ['set', 'ต่อชุด ราคาเดียว']]} />}
+          <Field label={whole ? 'ราคาต่อชุด (บาท)' : kind === 'set' ? 'ราคาต่อคน (บาท)' : 'ราคา (บาท)'} hint={whole ? 'กินกี่คนก็ราคาเท่ากัน บอกในรายละเอียดได้ว่าเหมาะกับกี่คน' : undefined}><input name="price" {...MONEY} defaultValue={m ? toBaht(m.price) : ''} /></Field>
+          {kind === 'set' && <Field label={whole ? 'น้ำหนักเนื้อทั้งชุด (กรัม)' : 'น้ำหนักเนื้อต่อคน (กรัม)'}><input key={per} name="grams" type="number" min={0} max={20000} className={inputStyle} required defaultValue={m && per === m.per ? m.grams : whole ? '' : 250} /></Field>}
           <Field label="รายละเอียด (ไม่บังคับ)"><textarea name="description" className={inputStyle} rows={3} maxLength={300} value={description} onChange={e => setDescription(e.target.value)} /></Field>
           <Check name="active" label="เปิดขาย" defaultChecked={m?.active ?? true} />
           <ErrorNote error={error} /><Button type="submit" tone="herb" full disabled={pending || (!m && !photo)}><Busy on={pending}>{m || photo ? 'บันทึกเมนู' : 'ใส่รูปก่อนบันทึก'}</Busy></Button>
@@ -67,7 +69,7 @@ export function MenuForm({ url, m, ai }: { url: string; m?: MenuRow; ai: AiHelp 
   )
 }
 const IDEAS: Record<Section, string[]> = {
-  meat: ['สามชั้นสไลซ์', 'หมูหมัก', 'สันคอหมู', 'เนื้อสไลซ์', 'ไก่หมัก', 'ตับหมู', 'เบคอน'], seafood: ['กุ้งสด', 'ปลาหมึก', 'หอยแมลงภู่', 'ปลาดอลลี่', 'ลูกชิ้นปลา', 'ปูอัด'],
+  pork: ['สามชั้นสไลซ์', 'หมูหมัก', 'สันคอหมู', 'หมูเด้ง', 'ตับหมู', 'เบคอน'], beef: ['เนื้อสไลซ์', 'เนื้อใบพาย', 'เนื้อหมัก', 'เสือร้องไห้', 'ลิ้นวัว', 'ผ้าขี้ริ้ว'], meat: ['ไก่หมัก', 'ไก่สไลซ์', 'ไส้กรอก'], seafood: ['กุ้งสด', 'ปลาหมึก', 'หอยแมลงภู่', 'ปลาดอลลี่', 'ลูกชิ้นปลา', 'ปูอัด'],
   vegetable: ['ผักรวม', 'ผักบุ้ง', 'กะหล่ำปลี', 'ข้าวโพดอ่อน', 'เห็ดเข็มทอง', 'เห็ดออรินจิ'], noodle: ['วุ้นเส้น', 'บะหมี่', 'มาม่า', 'อุด้ง', 'ข้าวสวย', 'ไข่ไก่'],
   sauce: ['น้ำจิ้มสุกี้', 'น้ำจิ้มซีฟู้ด', 'น้ำจิ้มแจ่ว', 'น้ำซุปเพิ่ม', 'กระเทียมพริก'], drink: ['น้ำเปล่า', 'น้ำแข็ง', 'โค้ก', 'ชามะนาว'], other: ['ถ่านเพิ่ม', 'ชุดจานชาม', 'มันหมู'],
 }
@@ -75,7 +77,7 @@ const IDEAS: Record<Section, string[]> = {
 export function ALaCarteForm({ url, have, ai }: { url: string; have: string[]; ai: AiHelp }) {
   const [photo, setPhoto] = useState<Photo | null>(null)
   const [open, setOpen] = useState(false)
-  const [section, setSection] = useState<Section>('meat')
+  const [section, setSection] = useState<Section>('pork')
   const [name, setName] = useState('')
   const [price, setPrice] = useState('')
   const [added, setAdded] = useState('')
@@ -102,7 +104,7 @@ export function ALaCarteForm({ url, have, ai }: { url: string; have: string[]; a
 }
 /** Sold out is one tap, in the middle of service. */
 export function MenuSwitch({ url, m }: { url: string; m: MenuRow }) {
-  return <ActionButton tone="plain" url={url} body={{ action: 'menu', id: m.id, version: m.version, category: m.category, kind: m.kind, ...(m.section ? { section: m.section } : {}), name: m.name, description: m.description, priceSatang: m.price, gramsPerPerson: m.grams, active: !m.active }}><span className="sr-only">{m.name} </span>{m.active ? 'ของหมด' : 'ขายต่อ'}</ActionButton>
+  return <ActionButton tone="plain" url={url} body={{ action: 'menu', id: m.id, version: m.version, category: m.category, kind: m.kind, ...(m.section ? { section: m.section } : {}), name: m.name, description: m.description, priceSatang: m.price, pricePer: m.per, gramsPerPerson: m.grams, active: !m.active }}><span className="sr-only">{m.name} </span>{m.active ? 'ของหมด' : 'ขายต่อ'}</ActionButton>
 }
 const TIMES = ['16:00', '17:00', '18:00', '19:00', '19:30', '20:00']
 const Count = ({ label, value, onChange, min = 0 }: { label: string; value: number; onChange: (n: number) => void; min?: number }) => <div role="group" aria-label={label} className="flex items-center gap-1"><Button aria-label={`ลด ${label}`} disabled={value <= min} onClick={() => onChange(value - 1)}><Minus aria-hidden className="size-5" /></Button><output aria-live="polite" className="tnum min-w-9 text-center font-semibold">{value}</output><Button aria-label={`เพิ่ม ${label}`} disabled={value >= 500} onClick={() => onChange(value + 1)}><Plus aria-hidden className="size-5" /></Button></div>

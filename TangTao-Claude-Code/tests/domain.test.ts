@@ -16,13 +16,18 @@ describe('pricing', () => {
   it('T01: 4 × 169 + 50 delivery + 300 deposit = 1,026, or 181.50 per person before deposit', () => {
     const b = priceOrder({ lines: [line(4, 16900)], fulfillment: 'delivery', deliveryFeeSatang: 5000, stove: true, depositSatang: 30000 })
     expect(b).toMatchObject({ foodSatang: 67600, deliverySatang: 5000, depositSatang: 30000, totalSatang: 102600, perPersonSatang: 18150 })
-    expect(formatBaht(b.perPersonSatang)).toBe('฿181.50')
+    expect(formatBaht(b.perPersonSatang!)).toBe('฿181.50')
     expect(formatBaht(b.totalSatang)).toBe('฿1,026')
   })
   it('T02: 5 × 189 pickup + 300 = 1,245, and 945 without the stove', () => {
     const p = { lines: [line(5, 18900)], fulfillment: 'pickup' as const, deliveryFeeSatang: 4000, depositSatang: 30000 }
     expect(priceOrder({ ...p, stove: true }).totalSatang).toBe(124500)
     expect(priceOrder({ ...p, stove: false }).totalSatang).toBe(94500)
+  })
+  it('charges a whole set once, whoever eats it, and has no price per person', () => {
+    const b = priceOrder({ lines: [{ ...line(2, 59900), per: 'set' }], fulfillment: 'delivery', deliveryFeeSatang: 5000, stove: false, depositSatang: 0 })
+    expect(b).toMatchObject({ diners: null, sets: 2, foodSatang: 119800, perPersonSatang: null, totalSatang: 124800 })
+    expect(() => priceOrder({ lines: [{ ...line(13, 59900), per: 'set' }], fulfillment: 'pickup', deliveryFeeSatang: 0, stove: false, depositSatang: 0 })).toThrow('จำนวนชุด')
   })
   it('counts add-ons as food but not as diners, and never discounts below zero', () => {
     const b = priceOrder({ lines: [line(2, 10000), line(3, 500, 'addon')], fulfillment: 'pickup', deliveryFeeSatang: 0, stove: false, depositSatang: 0, discountSatang: 99_999_999 })

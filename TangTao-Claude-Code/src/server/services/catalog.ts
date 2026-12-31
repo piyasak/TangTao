@@ -6,9 +6,9 @@ import { clock, type Tx } from '../db'
 
 export interface CatalogQuery { area?: string; category?: string; people: number; budgetSatang?: number | null; fulfillment: 'delivery' | 'pickup'; stove: boolean; slotAt?: string | null; menuId?: string | null; branchSlug?: string | null; /** Measure from here. Without an area, stores in every area are then compared. */ near?: Pin | null }
 export interface SetOption {
-  menuId: string; branchId: string; branchSlug: string; branchName: string; branchPhone: string; menuName: string; description: string; category: string; gramsPerPerson: number; unitSatang: number
+  menuId: string; branchId: string; branchSlug: string; branchName: string; branchPhone: string; menuName: string; description: string; category: string; /** 'set' has one price for the whole set, whatever the number of people. */ per: 'person' | 'set'; /** Meat for one person, or in one whole set. */ grams: number; unitSatang: number
   slotId: string | null; slotAt: string | null; slotsLeft: number; freeStoves: number; returnDue: string | null
-  perPersonSatang: number; mealSatang: number; depositSatang: number; totalSatang: number
+  perPersonSatang: number | null; mealSatang: number; depositSatang: number; totalSatang: number
   /** Straight line, when we know where the customer is. */
   distanceM: number | null
   pickup: boolean
@@ -37,7 +37,7 @@ export async function searchCatalog(tx: Tx, query: CatalogQuery) {
   const areas = await tx.q<{ slug: string; name_th: string; lat: number | null; lng: number | null }>('select slug, name_th, lat, lng from areas where active order by name_th')
   const area = areas.find(a => a.slug === query.area) ?? areas.find(a => a.slug === 'rangsit') ?? areas[0]
   const menus = await tx.q(
-    `select m.id, m.name, m.description, m.category, m.grams_per_person, m.price_satang, m.version, b.id as branch_id, b.slug as branch_slug, b.name as branch_name, b.phone,
+    `select m.id, m.name, m.description, m.category, m.grams_per_person, m.price_satang, m.price_per, m.version, b.id as branch_id, b.slug as branch_slug, b.name as branch_name, b.phone,
        b.delivery_fee_satang, b.deposit_satang, b.delivery_enabled, b.pickup_enabled, b.lat, b.lng, b.delivery_radius_m,
        (select count(*)::int from menus x where x.branch_id = b.id and x.kind = 'addon' and x.active) as extras, ph.id as photo_id, ph.ai as photo_ai
      from menus m left join menu_photos ph on ph.id = m.photo_id join branches b on b.id = m.branch_id join merchants me on me.id = b.merchant_id
@@ -54,7 +54,7 @@ export async function searchCatalog(tx: Tx, query: CatalogQuery) {
     const slot = mine.find(s => new Date(s.starts_at).toISOString() === slotAt) ?? null
     const usable = (s: SlotRow) => s.left > 0 && (!query.stove || s.stoves > 0)
     const b = priceOrder({
-      lines: [{ menuId: m.id, menuVersion: m.version, name: m.name, kind: 'set', qty: query.people, unitSatang: m.price_satang }],
+      lines: [{ menuId: m.id, menuVersion: m.version, name: m.name, kind: 'set', ...(m.price_per === 'set' ? { per: 'set' as const, qty: 1 } : { qty: query.people }), unitSatang: m.price_satang }],
       fulfillment: query.fulfillment, deliveryFeeSatang: m.delivery_fee_satang, stove: query.stove, depositSatang: m.deposit_satang,
     })
     const pin = pinOf(m), distanceM = query.near && pin ? metresBetween(query.near, pin) : null
@@ -64,14 +64,15 @@ export async function searchCatalog(tx: Tx, query: CatalogQuery) {
     const next = unavailable && unavailable !== 'too_far' ? later.find(s => slotAt && new Date(s.starts_at) > new Date(slotAt)) ?? later[0] : undefined
     return {
       menuId: m.id, branchId: m.branch_id, branchSlug: m.branch_slug, branchName: m.branch_name, branchPhone: m.phone, menuName: m.name, description: m.description, category: m.category,
-      gramsPerPerson: m.grams_per_person, unitSatang: m.price_satang, slotId: slot?.id ?? null, slotAt: slot ? new Date(slot.starts_at).toISOString() : null,
+      per: m.price_per, grams: m.grams_per_person, unitSatang: m.price_satang, slotId: slot?.id ?? null, slotAt: slot ? new Date(slot.starts_at).toISOString() : null,
       slotsLeft: slot?.left ?? 0, freeStoves: slot?.stoves ?? 0, returnDue: slot ? new Date(slot.return_due).toISOString() : null,
       perPersonSatang: b.perPersonSatang, mealSatang: b.mealSatang, depositSatang: b.depositSatang, totalSatang: b.totalSatang,
       distanceM, pickup: m.pickup_enabled, extras: m.extras, photo: m.photo_id ? { id: m.photo_id, ai: m.photo_ai } : null, overBudget: !!query.budgetSatang && b.mealSatang > query.budgetSatang, unavailable, nextSlot: next ? { id: next.id, at: new Date(next.starts_at).toISOString() } : null,
     }
   })
   const rank = (o: SetOption) => (o.unavailable ? 2 : 0) + (o.overBudget ? 1 : 0)
-  options.sort((a, b) => rank(a) - rank(b) || (a.distanceM ?? 0) - (b.distanceM ?? 0) || a.perPersonSatang - b.perPersonSatang || a.menuId.localeCompare(b.menuId))
+  // One whole set and a meal for everyone are not the same amount of food, so they are not compared on price.
+  options.sort((a, b) => rank(a) - rank(b) || (a.distanceM ?? 0) - (b.distanceM ?? 0) || Number(a.per === 'set') - Number(b.per === 'set') || a.mealSatang - b.mealSatang || a.menuId.localeCompare(b.menuId))
   return { now: now.toISOString(), areas, area, times, slotAt, options }
 }
 

@@ -62,22 +62,22 @@ test('à la carte: the store adds an item by tapping, a customer orders it with 
   await page.getByRole('button', { name: 'เพิ่มรายการ' }).click()
   const box = page.getByRole('dialog')
   await expect(box.getByText('สามชั้นสไลซ์', { exact: true })).toHaveCount(0) // already on the menu
-  await box.getByText('หมูหมัก', { exact: true }).click(); await box.getByText('฿59', { exact: true }).click()
+  await box.getByText('หมูเด้ง', { exact: true }).click(); await box.getByText('฿59', { exact: true }).click()
   await expect(box.getByRole('button', { name: 'ใส่รูปก่อนเพิ่ม' })).toBeDisabled()
   await box.getByRole('button', { name: 'ให้ AI สร้างรูป' }).click(); await expect(box.getByRole('img', { name: /ภาพจาก AI/ })).toBeVisible()
   await box.getByRole('button', { name: 'เพิ่มและเปิดขาย' }).click()
-  await expect(box.getByText(/เพิ่ม “หมูหมัก” แล้ว/)).toBeVisible()
-  await page.keyboard.press('Escape'); await expect(page.getByRole('button', { name: 'แก้ไข หมูหมัก' })).toBeVisible()
+  await expect(box.getByText(/เพิ่ม “หมูเด้ง” แล้ว/)).toBeVisible()
+  await page.keyboard.press('Escape'); await expect(page.getByRole('button', { name: 'แก้ไข หมูเด้ง' })).toBeVisible()
 
   await login(page, 'customer'); await buy(page, 'หมูกระทะชุดพร้อมล้อมวง', { stove: false })
-  await expect(page.getByRole('img', { name: /หมูหมัก.*ภาพจาก AI/ })).toBeVisible() // customers are told
-  await page.getByRole('button', { name: 'เพิ่ม หมูหมัก' }).click(); await page.getByRole('button', { name: 'เพิ่ม หมูหมัก' }).click()
-  await expect(page.getByText('หมูหมัก × 2')).toBeVisible(); await expect(page.getByText('฿844').first()).toBeVisible()
+  await expect(page.getByRole('img', { name: /หมูเด้ง.*ภาพจาก AI/ })).toBeVisible() // customers are told
+  await page.getByRole('button', { name: 'เพิ่ม หมูเด้ง' }).click(); await page.getByRole('button', { name: 'เพิ่ม หมูเด้ง' }).click()
+  await expect(page.getByText('หมูเด้ง × 2')).toBeVisible(); await expect(page.getByText('฿844').first()).toBeVisible()
   await page.locator('form').getByRole('button', { name: /ยืนยันและไปชำระ ฿844/ }).click(); await pay(page)
-  await expect(page.getByText('หมูหมัก × 2')).toBeVisible()
+  await expect(page.getByText('หมูเด้ง × 2')).toBeVisible()
   await page.goto('/shop'); await page.getByRole('link', { name: /สั่งเหมือนเดิม.*844/ }).click()
-  await expect(page.getByText('หมูหมัก × 2')).toBeVisible()
-  await login(page, 'merchant'); await page.goto('/merchant'); await expect(page.getByText('หมูหมัก', { exact: true })).toBeVisible()
+  await expect(page.getByText('หมูเด้ง × 2')).toBeVisible()
+  await login(page, 'merchant'); await page.goto('/merchant'); await expect(page.getByText('หมูเด้ง', { exact: true })).toBeVisible()
 })
 test('AI helper: it writes from a name, improves the store’s own photo, and the old photo can come back', async ({ page }) => {
   await login(page, 'merchant'); await page.goto('/merchant/setup'); await page.getByRole('button', { name: 'เพิ่มชุด' }).click()
