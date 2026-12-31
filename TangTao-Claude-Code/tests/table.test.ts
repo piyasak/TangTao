@@ -6,7 +6,7 @@ it('lays out as much meat as the set really has', () => {
     const t = layTable({ category: 'grill', people, gramsPerPerson, extras: [] })
     expect(t.grams).toBe(people * gramsPerPerson)
     expect(Math.abs(t.platters.reduce((a, b) => a + b, 0) * SLICE_GRAMS - t.grams)).toBeLessThanOrEqual(SLICE_GRAMS / 2)
-    expect(Math.min(...t.platters)).toBeGreaterThan(0)
+    expect(Math.max(...t.platters) - Math.min(...t.platters)).toBeLessThanOrEqual(1) // no plate with one lonely slice
   }
 })
 it('puts one dish on the table per item ordered, and says how many did not fit', () => {
