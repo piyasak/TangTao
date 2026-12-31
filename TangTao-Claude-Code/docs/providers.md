@@ -82,3 +82,7 @@ The store books and pays the rider in that company's app; TangTao records who ca
 | SKOOTAR | Website | [Offers an API](https://www.skootar.com/en/faq) for high volume; Greater Bangkok and Chonburi |
 
 A tracking link must be `https` and belong to the chosen company. The accepted domains are the companies' main ones; check them against a real booking.
+
+## 3D table (trial)
+
+`/table` shows a set as a 3D table (three.js, no outside service). Nothing links to it and search engines are asked to skip it. Meat is drawn from the set's real grams (one slice = 25 g); vegetables, bowls and stoves are illustrations and labelled so. The 3D code is downloaded only on that page, about 140 KB compressed. Without WebGL the page shows a drawing and ordering still works. **Not tried on a real phone yet**: check speed and battery on an older Android before linking it from the shop.
