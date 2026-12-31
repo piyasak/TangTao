@@ -1,4 +1,4 @@
-import { ChevronRight, Flame, MapPin, RotateCcw, Scale } from 'lucide-react'
+import { Box, ChevronRight, Flame, MapPin, RotateCcw, Scale } from 'lucide-react'
 import Link from 'next/link'
 import { z } from 'zod'
 import { MapPreview } from '@/components/map'
@@ -37,6 +37,8 @@ export default async function Shop({ searchParams }: { searchParams: Promise<Rec
   const near = chosen ?? (actor ? (await readAs(actor, tx => lastContact(tx, actor.id))).pin : null)
   const c = await db.tx(tx => searchCatalog(tx, { area: p.area, category: p.cat, people: p.people, budgetSatang: p.budget ? p.budget * 100 : null, fulfillment: p.mode, stove: p.stove === '1', slotAt: p.slot, menuId: p.set, branchSlug: p.store, near }))
   const url = (o: SetOption, slotId: string) => `/checkout?${new URLSearchParams({ branch: o.branchId, menu: o.menuId, slot: slotId, people: String(p.people), mode: p.mode, stove: p.stove })}`
+  // The table keeps everything chosen here, so ordering from it is the same order.
+  const table = (o: SetOption) => `/table?${new URLSearchParams({ store: o.branchSlug, set: o.menuId, people: String(p.people), mode: p.mode, stove: p.stove, ...(p.slot ? { slot: p.slot } : {}) })}`
   const meal = actor && !p.set && !p.store ? await readAs(actor, tx => lastMeal(tx, actor.id)) : null
   const mealStove = lendStove && !!meal?.stove
   const same = meal ? (await db.tx(tx => searchCatalog(tx, { area: meal.area, people: meal.diners, budgetSatang: null, fulfillment: meal.fulfillment, stove: mealStove, menuId: meal.menu_id }))).options[0] : undefined
@@ -50,8 +52,8 @@ export default async function Shop({ searchParams }: { searchParams: Promise<Rec
   const from = within.length ? Math.min(...within.map(o => o.perPersonSatang)) : null
   const store = p.store ? await db.tx(tx => storePage(tx, p.store!)) : null
   // One card per restaurant, in the order its best set earned.
-  const stores = (items: SetOption[]) => [...new Set(items.map(o => o.branchId))].map(id => { const sets = items.filter(o => o.branchId === id); return <Store key={id} sets={sets} best={best} stove={p.stove === '1'} url={url} page={query({ store: sets[0]!.branchSlug })} pickup={query({ mode: 'pickup' })} /> })
-  const card = (o: SetOption) => <Option key={o.menuId} o={o} first={o === best} people={p.people} stove={p.stove === '1'} url={url} pickup={query({ mode: 'pickup', ...(p.store ? { store: p.store } : {}) })} />
+  const stores = (items: SetOption[]) => [...new Set(items.map(o => o.branchId))].map(id => { const sets = items.filter(o => o.branchId === id); return <Store key={id} sets={sets} best={best} stove={p.stove === '1'} url={url} table={table} page={query({ store: sets[0]!.branchSlug })} pickup={query({ mode: 'pickup' })} /> })
+  const card = (o: SetOption) => <Option key={o.menuId} o={o} first={o === best} people={p.people} stove={p.stove === '1'} url={url} table={table} pickup={query({ mode: 'pickup', ...(p.store ? { store: p.store } : {}) })} />
   const hero = !store && (
     <div className="flex items-center gap-1">
       <div className="min-w-0 flex-1">
@@ -96,7 +98,7 @@ function StoreHead({ store, distanceM, back }: { store: NonNullable<Awaited<Retu
   )
 }
 /** One restaurant with its sets as short rows. Why it cannot be ordered is always about the restaurant's round, so it is said once. */
-function Store({ sets, best, stove, url, page, pickup }: { sets: SetOption[]; best?: SetOption; stove: boolean; url: (o: SetOption, slotId: string) => string; page: string; pickup: string }) {
+function Store({ sets, best, stove, url, table, page, pickup }: { sets: SetOption[]; best?: SetOption; stove: boolean; url: (o: SetOption, slotId: string) => string; table: (o: SetOption) => string; page: string; pickup: string }) {
   const b = sets[0]!, shown = sets.slice(0, 3), more = sets.length - shown.length
   return (
     <Card className={cn(sets.includes(best!) && 'border-chili')}>
@@ -106,8 +108,9 @@ function Store({ sets, best, stove, url, page, pickup }: { sets: SetOption[]; be
       <ul className="mt-2 divide-y divide-dashed divide-line">{shown.map(o => { const slot = o.unavailable ? o.nextSlot?.id : o.slotId; return (
         <li key={o.menuId} data-menu={o.menuId} className="py-3">
           <div className="flex items-center gap-3">{o.photo ? <MenuPhoto photo={o.photo} name={o.menuName} small className="size-24" /> : <DishArt category={o.category} className="size-24 shrink-0" />}<div className="min-w-0 flex-1"><h4 className="font-semibold">{o.menuName}</h4><p className="text-label text-muted">เนื้อ {o.gramsPerPerson} กรัมต่อคน</p><p><Money satang={o.perPersonSatang} className="text-[1.1875rem] font-semibold text-chili" /> ต่อคน</p>{o.overBudget && <Badge tone="warn">เกินงบที่ตั้งไว้</Badge>}</div></div>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2"><p className="text-label text-muted">ยอดชำระ <Money satang={o.totalSatang} />{o.depositSatang > 0 && <span className="block">รวมมัดจำ <Money satang={o.depositSatang} /></span>}</p>
-            {slot && <Link className={buttonStyle({ tone: o === best ? 'chili' : 'plain' })} href={url(o, slot)} aria-label={o.unavailable ? undefined : `เลือกชุดนี้ ${o.menuName} ${o.branchName}`}>{o.unavailable ? `เลือกรอบ ${dateTimeTh(o.nextSlot!.at)}` : 'เลือกชุดนี้'}</Link>}</div>
+          <p className="mt-2 text-label text-muted">ยอดชำระ <Money satang={o.totalSatang} />{o.depositSatang > 0 && <> รวมมัดจำ <Money satang={o.depositSatang} /></>}</p>
+          {slot && <div className="mt-2 grid grid-cols-2 gap-2"><SeeTable o={o} href={table(o)} />
+            <Link className={buttonStyle({ tone: o === best ? 'chili' : 'plain' })} href={url(o, slot)} aria-label={o.unavailable ? undefined : `เลือกชุดนี้ ${o.menuName} ${o.branchName}`}>{o.unavailable ? `เลือกรอบ ${dateTimeTh(o.nextSlot!.at)}` : 'เลือกชุดนี้'}</Link></div>}
         </li>) })}</ul>
       {b.unavailable === 'too_far' && b.pickup && <Link className={cn(buttonStyle({ full: true }), 'mb-2')} href={pickup}>ไปรับเองที่ร้าน</Link>}
       {b.unavailable && b.unavailable !== 'too_far' && !b.nextSlot && <p className="mb-2 text-muted">ยังไม่มีรอบว่าง</p>}
@@ -115,7 +118,8 @@ function Store({ sets, best, stove, url, page, pickup }: { sets: SetOption[]; be
     </Card>
   )
 }
-function Option({ o, first, people, stove, url, pickup }: { pickup: string; o: SetOption; first?: boolean; people: number; stove: boolean; url: (o: SetOption, slotId: string) => string }) {
+const SeeTable = ({ o, href, className }: { o: SetOption; href: string; className?: string }) => <Link prefetch={false} className={cn(buttonStyle({}), 'px-2', className)} href={href} aria-label={`ดูโต๊ะ 3 มิติ ${o.menuName} ${o.branchName}`}><Box aria-hidden className="size-5 shrink-0" />ดูโต๊ะ 3 มิติ</Link>
+function Option({ o, first, people, stove, url, table, pickup }: { pickup: string; table: (o: SetOption) => string; o: SetOption; first?: boolean; people: number; stove: boolean; url: (o: SetOption, slotId: string) => string }) {
   return (
     <Card data-menu={o.menuId} className={cn(first && !o.unavailable && 'border-chili')}>
       {o.photo && <MenuPhoto photo={o.photo} name={o.menuName} className="mb-3" />}
@@ -135,6 +139,7 @@ function Option({ o, first, people, stove, url, pickup }: { pickup: string; o: S
       {o.unavailable
         ? o.unavailable === 'too_far' ? o.pickup && <Link className={cn(buttonStyle({ full: true }), 'mt-3')} href={pickup}>ไปรับเองที่ร้าน</Link> : o.nextSlot ? <Link className={cn(buttonStyle({ full: true }), 'mt-3')} href={url(o, o.nextSlot.id)}>เลือกรอบ {dateTimeTh(o.nextSlot.at)}</Link> : <button type="button" disabled className={cn(buttonStyle({ full: true }), 'mt-3')}>ยังไม่มีรอบว่าง</button>
         : <Link className={cn(buttonStyle({ tone: first ? 'chili' : 'plain', full: true }), 'mt-3')} href={url(o, o.slotId!)} aria-label={`เลือกชุดนี้ ${o.menuName} ${o.branchName}`}>เลือกชุดนี้</Link>}
+      {(!o.unavailable || (o.unavailable !== 'too_far' && o.nextSlot)) && <SeeTable o={o} href={table(o)} className="mt-2 w-full" />}
     </Card>
   )
 }

@@ -64,7 +64,7 @@ export function createTable(host: HTMLElement, calm: boolean): TableScene {
     o.castShadow = true; return o
   }
   const platter = (count: number) => {
-    const g = new Group(); g.add(mesh(G.plate, M.white), slices(count, i => { const inner = i >= 12, n = inner ? 8 : 12, a = (i / n) * TAU + (inner ? 0.3 : 0), r = inner ? 0.13 : 0.26; return [Math.cos(a) * r, inner ? 0.12 : 0.08, Math.sin(a) * r, -a] })); return g
+    const g = new Group(); g.add(mesh(G.plate, M.white), slices(count, i => { const inner = i >= 12, n = inner ? count - 12 : Math.min(count, 12), a = (i / n) * TAU + (inner ? 0.3 : 0), r = inner ? 0.13 : 0.26; return [Math.cos(a) * r, inner ? 0.12 : 0.08, Math.sin(a) * r, -a] })); return g
   }
   const greens = (scale: number) => {
     const g = new Group()

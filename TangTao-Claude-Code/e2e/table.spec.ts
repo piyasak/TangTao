@@ -20,3 +20,12 @@ test('a phone that cannot show 3D still lets people choose and order', async ({ 
   await page.getByRole('button', { name: 'เพิ่ม จำนวนคน', exact: true }).click(); await expect(page.getByText(/^5 คน · เนื้อ/)).toBeVisible()
   await expect(page.getByRole('link', { name: 'สั่งโต๊ะนี้' })).toBeVisible()
 })
+test('opened from the shop, the table keeps the set, people and pickup all the way to checkout', async ({ page }) => {
+  await login(page, 'customer')
+  await page.goto('/shop?people=6&mode=pickup&stove=0')
+  await page.getByRole('link', { name: 'ดูโต๊ะ 3 มิติ ชาบูน้ำดำบ้านสวน' }).click(); await page.waitForURL(/\/table\?/)
+  await expect(page.getByText('6 คน · เนื้อ 1,680 กรัม')).toBeVisible(); await expect(page.getByText(/^รับเองที่ร้าน · รอบ/)).toBeVisible()
+  await expect(page.getByText('หมูกระทะชุดพร้อมล้อมวง', { exact: true })).toHaveCount(0) // only this restaurant's sets
+  await page.getByRole('link', { name: 'สั่งโต๊ะนี้' }).click(); await page.waitForURL(/\/checkout\?.*people=6&mode=pickup&stove=0/)
+  await page.goBack(); await page.getByRole('link', { name: /^← กลับไป/ }).click(); await page.waitForURL(/\/shop\?store=.*people=6&mode=pickup&stove=0/)
+})
