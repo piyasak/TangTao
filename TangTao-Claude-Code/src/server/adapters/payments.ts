@@ -1,5 +1,6 @@
 import Stripe from 'stripe'
 import { AppError } from '@/domain/errors'
+import { methodsFor } from '@/domain/pricing'
 import { type Config, config } from '../config'
 
 export interface CheckoutRequest { paymentId: string; orderId: string; orderCode: string; amountSatang: number; applicationFeeSatang: number; accountId: string; returnUrl: string; attempt: number }
@@ -36,7 +37,7 @@ export function stripeProvider(c: Config['payments'], stripe = new Stripe(c.secr
     async createCheckout(r) {
       const metadata = { payment_id: r.paymentId, order_id: r.orderId }
       const s = await stripe.checkout.sessions.create({
-        mode: 'payment', allowed_payment_method_types: c.methods as Stripe.Checkout.SessionCreateParams['allowed_payment_method_types'],
+        mode: 'payment', allowed_payment_method_types: methodsFor(c.methods, r.amountSatang) as Stripe.Checkout.SessionCreateParams['allowed_payment_method_types'],
         line_items: [{ quantity: 1, price_data: { currency: 'thb', unit_amount: r.amountSatang, product_data: { name: `TangTao ${r.orderCode}` } } }],
         payment_intent_data: { application_fee_amount: r.applicationFeeSatang, metadata }, metadata,
         // Stripe's minimum is 30 minutes, longer than our 10-minute hold, so the expiry job also closes the session.

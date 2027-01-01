@@ -35,7 +35,7 @@ export function loadConfig(env: Env = process.env): Config {
     // Real credentials in the environment are ignored on purpose, so a demo can never call out.
     return {
       mode, origin: s('APP_ORIGIN'), databaseUrl: s('DATABASE_URL'), dataDir: s('TANGTAO_DATA_DIR') ?? '.data', cronSecret: DEMO_CRON_SECRET,
-      payments: { provider: 'mock', secretKey: null, webhookSecret: DEMO_STRIPE_SECRET, depositEnabled: true, methods: [] },
+      payments: { provider: 'mock', secretKey: null, webhookSecret: DEMO_STRIPE_SECRET, depositEnabled: true, methods: ['promptpay', 'card'] },
       line: { provider: 'mock', miniAppChannelId: null, liffId: null, opsChannelSecret: DEMO_LINE_SECRET, opsAccessToken: null, pushEnabled: false, storeAlerts: true },
       grok: { provider: 'mock', apiKey: null, model: null, inputUsdPerMtok: 1, outputUsdPerMtok: 1, timeoutMs: 20_000, imageModel: null, imageUsd: 0.04 },
       supabase: { url: null, anonKey: null, serviceKey: null },

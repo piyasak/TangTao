@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Config } from '@/server/config'
 import { clock, type Db } from '@/server/db'
 import * as line from '@/server/adapters/line'
+import { methodsFor } from '@/domain/pricing'
 import { stripeProvider } from '@/server/adapters/payments'
 import { P } from '@/server/demo/fixtures'
 import { runWorker } from '@/server/services/jobs'
@@ -20,6 +21,15 @@ function fakeStripe() {
   }
   return { refunds, feeRefunds, create, provider: stripeProvider({} as Config['payments'], client as unknown as Stripe) }
 }
+
+it('offers PromptPay and card together, and leaves PromptPay out when the total is outside its limits', async () => {
+  const create = vi.fn(async (p: { allowed_payment_method_types: string[] }, _o: object) => { void p; void _o; return { id: 'cs_1', url: 'https://checkout.stripe.com/c/1' } })
+  const p = stripeProvider({ methods: ['promptpay', 'card'] } as unknown as Config['payments'], { checkout: { sessions: { create } } } as unknown as Stripe)
+  const r = { paymentId: 'p1', orderId: 'o1', orderCode: 'TT1', applicationFeeSatang: 100, accountId: 'acct_1', returnUrl: 'https://x/orders/o1', attempt: 1 }
+  await p.createCheckout({ ...r, amountSatang: 59900 }); await p.createCheckout({ ...r, amountSatang: 999 })
+  expect(create.mock.calls.map(c => c[0].allowed_payment_method_types)).toEqual([['promptpay', 'card'], ['card']])
+  expect(methodsFor(['promptpay'], 1000)).toEqual(['promptpay'])
+})
 
 describe('Stripe adapter, replayed after the idempotency key has expired', () => {
   const r = { refundId: 'r1', providerRef: 'pi_1', accountId: 'acct_1', amountSatang: 10000, attempt: 1 }

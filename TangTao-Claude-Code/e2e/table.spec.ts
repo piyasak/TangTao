@@ -41,4 +41,5 @@ test('a whole set has one price however many people eat it, with pork and beef a
   await expect(page.getByText('ชุดเหมาครอบครัว · 2 ชุด')).toBeVisible(); await expect(page.getByText('฿1,466').first()).toBeVisible() // 1198 + 69 + 149 + 50
   await page.getByRole('button', { name: 'ลดจำนวนชุด' }).click(); await expect(page.getByText('฿867').first()).toBeVisible()
   await expect(page.getByText('เฉลี่ยต่อคน')).toHaveCount(0)
+  await expect(page.getByText('สแกน QR พร้อมเพย์ หรือจ่ายด้วยบัตร')).toBeVisible()
 })

@@ -28,3 +28,6 @@ export function priceOrder(input: PriceInput): Breakdown {
   const mealSatang = foodSatang + deliverySatang
   return { ...(whole ? { diners: null, sets: count } : { diners: count }), foodSatang, discountSatang, deliverySatang, depositSatang, mealSatang, perPersonSatang: whole ? null : perPerson(mealSatang, count), totalSatang: mealSatang + depositSatang }
 }
+
+/** PromptPay takes ฿10 to ฿999,999.99. Outside that the whole checkout would be refused, so only the other methods are offered. */
+export const methodsFor = (methods: string[], satang: number) => methods.filter(m => m !== 'promptpay' || (satang >= 1000 && satang <= 99_999_999))

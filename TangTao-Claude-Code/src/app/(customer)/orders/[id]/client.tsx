@@ -1,4 +1,5 @@
 'use client'
+import { QrHelp } from '@/components/qr-help'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { Busy, ErrorNote, Sheet, useAction } from '@/components/action'
@@ -6,10 +7,10 @@ import { Choice } from '@/components/choose'
 import { Button, Field, inputStyle, Notice } from '@/components/ui'
 import { formatBaht } from '@/domain/money'
 
-export function PayButton({ orderId, amount, disabled }: { orderId: string; amount: number; disabled: boolean }) {
+export function PayButton({ orderId, amount, qr, card, disabled }: { orderId: string; amount: number; qr: boolean; card: boolean; disabled: boolean }) {
   const router = useRouter()
   const { run, pending, error } = useAction()
-  return <><Button tone="chili" full disabled={disabled || pending} onClick={() => run<{ url: string }>(`/api/orders/${orderId}/pay`, {}, { refresh: false, onOk: d => (d.url.startsWith('/') ? router.push(d.url) : window.location.assign(d.url)) })}><Busy on={pending}>{disabled ? 'หมดเวลาชำระแล้ว' : `ชำระ ${formatBaht(amount)}`}</Busy></Button><ErrorNote error={error} /></>
+  return <>{qr && !disabled && <QrHelp card={card} />}<Button tone="chili" full disabled={disabled || pending} onClick={() => run<{ url: string }>(`/api/orders/${orderId}/pay`, {}, { refresh: false, onOk: d => (d.url.startsWith('/') ? router.push(d.url) : window.location.assign(d.url)) })}><Busy on={pending}>{disabled ? 'หมดเวลาชำระแล้ว' : `ชำระ ${formatBaht(amount)}`}</Busy></Button><ErrorNote error={error} /></>
 }
 const ISSUES: Record<string, string> = { missing_item: 'ของไม่ครบ', food_unsafe: 'อาหารไม่ปลอดภัย', late: 'มาช้า', stove: 'ปัญหาเตา', other: 'อื่น ๆ' }
 export function IssueForm({ orderId }: { orderId: string }) {

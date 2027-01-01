@@ -11,6 +11,8 @@ import { mapsLink, pinOf } from '@/domain/geo'
 import { HOLD_STATUS_TH, ORDER_STATUS_TH, PAYMENT_STATUS_TH } from '@/domain/labels'
 import { dateTimeTh, dayTh, timeTh } from '@/domain/time'
 import { cn } from '@/lib/cn'
+import { methodsFor } from '@/domain/pricing'
+import { config } from '@/server/config'
 import { now, pageActor, readAs, uuidOr404 } from '@/server/page'
 import { IssueForm, PayButton, ScheduleReturn } from './client'
 
@@ -37,7 +39,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   const { o, payment: p, hold, ret, contact } = b
   const pin = pinOf(contact)
   const checking = (await searchParams).from === 'payment' && o.status === 'awaiting_payment' && p.status === 'pending'
-  const at = await now()
+  const at = await now(), methods = methodsFor(config().payments.methods, o.total_satang)
   const refunded = b.refunds.reduce((n, r) => n + (r.status === 'succeeded' ? r.total_satang : 0), 0)
   const live = !['cancelled'].includes(o.status) && !(o.status === 'delivered' && o.closed_at)
   return (
@@ -49,7 +51,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
       {refunded > 0 && <Notice tone="good" title="คืนเงินสำเร็จ">คืนแล้ว <Money satang={refunded} /> เข้าช่องทางที่ใช้จ่าย</Notice>}
       {o.status === 'awaiting_payment' && <Card className="space-y-3">
         {checking ? <Notice tone="warn" title="กำลังรอผู้รับชำระเงินยืนยัน">ยังไม่ต้องจ่ายซ้ำ หน้านี้จะอัปเดตเอง</Notice> : p.status === 'failed' ? <Notice tone="bad" title="ชำระไม่สำเร็จ">ยังไม่มีการตัดเงิน ลองใหม่ได้จนถึง {timeTh(o.hold_until)}</Notice> : <Notice tone="warn">ล็อกคิวและเตาไว้ถึง {timeTh(o.hold_until)}</Notice>}
-        <PayButton orderId={o.id} amount={o.total_satang} disabled={new Date(o.hold_until) <= at} />
+        <PayButton orderId={o.id} amount={o.total_satang} qr={methods.includes('promptpay')} card={methods.includes('card')} disabled={new Date(o.hold_until) <= at} />
         <ActionButton tone="plain" full url={`/api/orders/${o.id}/transition`} body={{ version: o.version, action: 'cancel' }}>ยกเลิกรายการ</ActionButton>
       </Card>}
       {o.status === 'cancelled' && <Notice tone={p.review_state === 'held' ? 'warn' : 'info'} title={o.cancel_reason}>{p.status === 'refunded' ? 'คืนเงินครบแล้ว' : p.paid_at ? 'รับเงินไว้แล้วและกำลังตรวจเพื่อคืนให้ ไม่ต้องจ่ายซ้ำ' : 'ยังไม่มีการตัดเงิน เลือกรอบใหม่ได้เลย'}</Notice>}

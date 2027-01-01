@@ -6,11 +6,12 @@ import { type ApiError, api, Busy, ErrorNote } from '@/components/action'
 import { Choice, PhraseChips, type SlotChoice, SlotPicker } from '@/components/choose'
 import { MapPreview, PinPicker } from '@/components/map'
 import { MenuPhoto, type Photo } from '@/components/menu-photo'
+import { QrHelp } from '@/components/qr-help'
 import { Bill, Button, Card, Field, inputStyle, Money, Notice } from '@/components/ui'
 import { kmTh, metresBetween, type Pin } from '@/domain/geo'
 import { SECTION_TH, SECTIONS, type Section } from '@/domain/labels'
 import { formatBaht } from '@/domain/money'
-import type { Breakdown, PriceLine } from '@/domain/pricing'
+import { type Breakdown, methodsFor, type PriceLine } from '@/domain/pricing'
 import { dateTimeTh, timeTh } from '@/domain/time'
 
 interface Quote { quoteId: string; breakdown: Breakdown; expiresAt: string; snapshot: { returnDue: string | null; terms: string; lines: PriceLine[] } }
@@ -19,9 +20,9 @@ interface Alternative { slotId: string; at: string; label: string }
 interface Contact { name: string; phone: string; address: string; note: string; pin: Pin | null }
 
 const LINK = 'shrink-0 font-semibold text-herb underline underline-offset-4'
-export function CheckoutForm({ initial, menuName, unit, near, extras, modes, addons, slots, saved, draftKey, shop, lendStove }: {
+export function CheckoutForm({ initial, menuName, unit, near, extras, modes, addons, slots, saved, draftKey, shop, lendStove, methods }: {
   menuName: string; /** What the stepper counts: people, or whole sets at one price. */ unit: 'คน' | 'ชุด'; /** Where this visit's search was measured from: rounded, so only a place to open the map at. */ near: Pin | null; initial: { branchId: string; menuId: string; slotId: string; count: number; stove: boolean; mode: 'delivery' | 'pickup' }; extras: Record<string, number>; modes: { delivery: boolean; pickup: boolean }
-  addons: Extra[]; slots: SlotChoice[]; saved: { name: string; phone: string; address: string; pin: Pin | null }; draftKey: string; shop: { pin: Pin | null; center: Pin; radiusM: number }; lendStove: boolean
+  addons: Extra[]; slots: SlotChoice[]; saved: { name: string; phone: string; address: string; pin: Pin | null }; draftKey: string; shop: { pin: Pin | null; center: Pin; radiusM: number }; lendStove: boolean; methods: string[]
 }) {
   const router = useRouter()
   const [c, setC] = useState(initial)
@@ -133,6 +134,7 @@ export function CheckoutForm({ initial, menuName, unit, near, extras, modes, add
         {alternatives.length > 0 && <div className="space-y-2"><p className="font-semibold">รอบที่ยังว่าง</p>{alternatives.map(a => <Button key={a.slotId} full onClick={() => setC({ ...c, slotId: a.slotId })}>{a.label}</Button>)}{c.stove && <Button full onClick={() => setC({ ...c, stove: false })}>ใช้เตาของตัวเองในรอบเดิม</Button>}</div>}
         {error && !alternatives.length && !quote && <Button full onClick={() => void load()}>คำนวณยอดอีกครั้ง</Button>}
       </Card>
+      {quote && methodsFor(methods, quote.breakdown.totalSatang).includes('promptpay') && <Card><QrHelp card={methods.includes('card')} /></Card>}
       <div className="safe-bottom sticky bottom-0 -mx-4 border-t border-line bg-cream px-4 pt-3"><Button type="submit" tone="chili" full disabled={!quote || pending || tooFar}><Busy on={pending}>{quote && c.mode === 'delivery' && !contact.pin && !contact.address ? 'เลือกจุดส่งก่อน' : quote ? `ยืนยันและไปชำระ ${formatBaht(quote.breakdown.totalSatang)}` : 'กำลังตรวจยอด'}</Busy></Button></div>
     </form>
   )
