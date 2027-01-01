@@ -29,6 +29,6 @@ export const auditTh = (a: string) => AUDIT_TH[a] ?? a
 /** What one AI answer costs a store. Approval brings 100, enough for 5 pictures; text is free so it never eats into them. */
 export const AI_CREDITS = { text: 0, photo: 20 } as const
 /** À la carte sections in the order a hot-pot menu is read. */
-export const SECTIONS = ['meat', 'seafood', 'vegetable', 'noodle', 'sauce', 'drink', 'other'] as const
+export const SECTIONS = ['pork', 'beef', 'meat', 'seafood', 'vegetable', 'noodle', 'sauce', 'drink', 'other'] as const
 export type Section = (typeof SECTIONS)[number]
-export const SECTION_TH: Record<Section, string> = { meat: 'เนื้อและหมู', seafood: 'ทะเลและลูกชิ้น', vegetable: 'ผักและเห็ด', noodle: 'เส้น ข้าว ไข่', sauce: 'น้ำจิ้มและน้ำซุป', drink: 'เครื่องดื่ม', other: 'อื่น ๆ' }
+export const SECTION_TH: Record<Section, string> = { pork: 'หมู', beef: 'เนื้อวัว', meat: 'ไก่และอื่น ๆ', seafood: 'ทะเลและลูกชิ้น', vegetable: 'ผักและเห็ด', noodle: 'เส้น ข้าว ไข่', sauce: 'น้ำจิ้มและน้ำซุป', drink: 'เครื่องดื่ม', other: 'ของใช้และอื่น ๆ' }

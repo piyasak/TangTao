@@ -19,8 +19,8 @@ interface Alternative { slotId: string; at: string; label: string }
 interface Contact { name: string; phone: string; address: string; note: string; pin: Pin | null }
 
 const LINK = 'shrink-0 font-semibold text-herb underline underline-offset-4'
-export function CheckoutForm({ initial, menuName, near, extras, modes, addons, slots, saved, draftKey, shop, lendStove }: {
-  menuName: string; /** Where this visit's search was measured from: rounded, so only a place to open the map at. */ near: Pin | null; initial: { branchId: string; menuId: string; slotId: string; people: number; stove: boolean; mode: 'delivery' | 'pickup' }; extras: Record<string, number>; modes: { delivery: boolean; pickup: boolean }
+export function CheckoutForm({ initial, menuName, unit, near, extras, modes, addons, slots, saved, draftKey, shop, lendStove }: {
+  menuName: string; /** What the stepper counts: people, or whole sets at one price. */ unit: 'คน' | 'ชุด'; /** Where this visit's search was measured from: rounded, so only a place to open the map at. */ near: Pin | null; initial: { branchId: string; menuId: string; slotId: string; count: number; stove: boolean; mode: 'delivery' | 'pickup' }; extras: Record<string, number>; modes: { delivery: boolean; pickup: boolean }
   addons: Extra[]; slots: SlotChoice[]; saved: { name: string; phone: string; address: string; pin: Pin | null }; draftKey: string; shop: { pin: Pin | null; center: Pin; radiusM: number }; lendStove: boolean
 }) {
   const router = useRouter()
@@ -54,7 +54,7 @@ export function CheckoutForm({ initial, menuName, near, extras, modes, addons, s
   const load = useCallback(async () => {
     const id = ++seq.current
     setQuote(null); setError(null)
-    const r = await api<Quote>('/api/quotes', { branchId: c.branchId, slotId: c.slotId, stove: c.stove, fulfillment: c.mode, items: [{ menuId: c.menuId, qty: c.people }, ...Object.entries(extra).filter(([, q]) => q > 0).map(([menuId, qty]) => ({ menuId, qty }))] })
+    const r = await api<Quote>('/api/quotes', { branchId: c.branchId, slotId: c.slotId, stove: c.stove, fulfillment: c.mode, items: [{ menuId: c.menuId, qty: c.count }, ...Object.entries(extra).filter(([, q]) => q > 0).map(([menuId, qty]) => ({ menuId, qty }))] })
     if (id !== seq.current) return
     if (r.ok) setQuote(r.data); else setError(r.error)
   }, [c, extra])
@@ -82,7 +82,7 @@ export function CheckoutForm({ initial, menuName, near, extras, modes, addons, s
     <form className="space-y-4" onSubmit={e => { e.preventDefault(); void submit() }}>
       <Card className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2"><h2 className="min-w-0 text-[1.1875rem] font-semibold">{menuName}</h2>
-          <div className="flex items-center gap-2"><Button aria-label="ลดจำนวนคน" disabled={c.people <= 1} onClick={() => setC({ ...c, people: c.people - 1 })}><Minus aria-hidden className="size-5" /></Button><output className="tnum min-w-12 text-center font-semibold">{c.people} คน</output><Button aria-label="เพิ่มจำนวนคน" disabled={c.people >= 12} onClick={() => setC({ ...c, people: c.people + 1 })}><Plus aria-hidden className="size-5" /></Button></div></div>
+          <div className="flex items-center gap-2"><Button aria-label={`ลดจำนวน${unit}`} disabled={c.count <= 1} onClick={() => setC({ ...c, count: c.count - 1 })}><Minus aria-hidden className="size-5" /></Button><output className="tnum min-w-12 text-center font-semibold">{c.count} {unit}</output><Button aria-label={`เพิ่มจำนวน${unit}`} disabled={c.count >= 12} onClick={() => setC({ ...c, count: c.count + 1 })}><Plus aria-hidden className="size-5" /></Button></div></div>
         {slot && <button type="button" aria-expanded={plan} onClick={() => setPlan(!plan)} className="flex min-h-12 w-full items-center justify-between gap-3 text-left"><span className="min-w-0">{[c.mode === 'delivery' ? 'ส่งที่บ้าน' : 'รับเอง', `${slot.day} ${slot.time}`, lendStove && c.stove && 'ยืมเตา'].filter(Boolean).join(' · ')}</span><span className={LINK}>{plan ? 'ย่อ' : 'เปลี่ยนเวลา'}</span></button>}
         {!slot && <Notice tone="warn">รอบเดิมปิดแล้ว เลือกวันใหม่ได้เลย</Notice>}
         {(plan || !slot) && <div className="space-y-4">

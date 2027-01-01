@@ -16,7 +16,7 @@ export default async function Merchant({ searchParams }: { searchParams: Promise
   const { branch, all, orders, messages, linked } = await readAs(actor, async tx => {
     const { branch, all } = await myBranch(tx, actor, q)
     const orders = await tx.q(
-      `select o.id, o.code, o.status, o.version, o.diners, o.fulfillment, o.slot_at, o.paid_at, o.total_satang, o.food_satang, o.delivery_satang, o.deposit_satang, c.recipient_name, c.phone, c.address, c.note, c.lat, c.lng, c.carrier, c.tracking_url, e.code as stove, h.status as hold_status, r.status as return_status, r.due_at, r.scheduled_at, r.notes,
+      `select o.id, o.code, o.status, o.version, o.diners, o.sets, o.fulfillment, o.slot_at, o.paid_at, o.total_satang, o.food_satang, o.delivery_satang, o.deposit_satang, c.recipient_name, c.phone, c.address, c.note, c.lat, c.lng, c.carrier, c.tracking_url, e.code as stove, h.status as hold_status, r.status as return_status, r.due_at, r.scheduled_at, r.notes,
          (select json_agg(json_build_object('name', l.name, 'qty', l.qty) order by l.unit_satang desc) from order_lines l where l.order_id = o.id) as lines, coalesce((select json_agg(json_build_object('id', ev.id) order by ev.created_at) from evidence ev where ev.order_id = o.id), '[]') as evidence
        from orders o join order_contacts c on c.order_id = o.id join holds h on h.order_id = o.id left join equipment e on e.id = h.equipment_id left join returns r on r.order_id = o.id
        where o.branch_id = $1 and (o.status in ('awaiting_store','accepted','preparing','ready') or (o.status = 'delivered' and h.status in ('out','inspecting','cleaning','disputed'))) order by o.slot_at, o.paid_at`, [branch.id])

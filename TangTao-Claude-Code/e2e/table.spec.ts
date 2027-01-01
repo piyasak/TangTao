@@ -29,3 +29,16 @@ test('opened from the shop, the table keeps the set, people and pickup all the w
   await page.getByRole('link', { name: 'สั่งโต๊ะนี้' }).click(); await page.waitForURL(/\/checkout\?.*people=6&mode=pickup&stove=0/)
   await page.goBack(); await page.getByRole('link', { name: /^← กลับไป/ }).click(); await page.waitForURL(/\/shop\?store=.*people=6&mode=pickup&stove=0/)
 })
+test('a whole set has one price however many people eat it, with pork and beef added one by one', async ({ page }) => {
+  await login(page, 'customer')
+  await page.goto('/shop?people=6&stove=0&store=krua-lomwong')
+  await page.getByRole('link', { name: 'ดูโต๊ะ 3 มิติ ชุดเหมาครอบครัว' }).click(); await page.waitForURL(/\/table\?/)
+  await expect(page.getByText('1 ชุด · เนื้อ 1,000 กรัม')).toBeVisible(); await expect(page.getByText('จำนวนคน')).toHaveCount(0)
+  await page.getByRole('button', { name: 'เพิ่ม จำนวนชุด', exact: true }).click(); await expect(page.getByText('2 ชุด · เนื้อ 2,000 กรัม')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'เนื้อวัว' })).toBeVisible()
+  await page.getByRole('button', { name: 'เพิ่ม สันคอหมู', exact: true }).click(); await page.getByRole('button', { name: 'เพิ่ม เนื้อใบพาย', exact: true }).click()
+  await page.getByRole('link', { name: 'สั่งโต๊ะนี้' }).click(); await page.waitForURL(/\/checkout\?.*sets=2/)
+  await expect(page.getByText('ชุดเหมาครอบครัว · 2 ชุด')).toBeVisible(); await expect(page.getByText('฿1,466').first()).toBeVisible() // 1198 + 69 + 149 + 50
+  await page.getByRole('button', { name: 'ลดจำนวนชุด' }).click(); await expect(page.getByText('฿867').first()).toBeVisible()
+  await expect(page.getByText('เฉลี่ยต่อคน')).toHaveCount(0)
+})

@@ -38,12 +38,12 @@ export const Money = ({ satang, className }: { satang: number; className?: strin
 export function Row({ label, children, strong }: { label: ReactNode; children: ReactNode; strong?: boolean }) {
   return <div className={cn('flex items-baseline justify-between gap-4 py-1', strong && 'font-semibold')}><dt className={strong ? '' : 'text-muted'}>{label}</dt><dd className="text-right">{children}</dd></div>
 }
-export function Bill({ b, stove, lines }: { b: { diners: number; foodSatang: number; discountSatang?: number; deliverySatang: number; depositSatang: number; mealSatang: number; perPersonSatang: number; totalSatang: number }; stove: boolean; lines?: { name: string; kind: string; qty: number; unitSatang: number }[] }) {
+export function Bill({ b, stove, lines }: { b: { diners: number | null; sets?: number; foodSatang: number; discountSatang?: number; deliverySatang: number; depositSatang: number; mealSatang: number; perPersonSatang: number | null; totalSatang: number }; stove: boolean; lines?: { name: string; kind: string; per?: string; qty: number; unitSatang: number }[] }) {
   return (
     <dl>
-      {lines && !b.discountSatang ? [...lines].sort((x, y) => Number(y.kind === 'set') - Number(x.kind === 'set')).map(l => <Row key={l.name} label={l.kind === 'set' ? `${l.name} · ${l.qty} คน` : `${l.name} × ${l.qty}`}><Money satang={l.qty * l.unitSatang} /></Row>) : <Row label={`ค่าอาหาร ${b.diners} คน`}><Money satang={b.foodSatang} /></Row>}
+      {lines && !b.discountSatang ? [...lines].sort((x, y) => Number(y.kind === 'set') - Number(x.kind === 'set')).map(l => <Row key={l.name} label={l.kind === 'set' ? `${l.name} · ${l.qty} ${l.per === 'set' ? 'ชุด' : 'คน'}` : `${l.name} × ${l.qty}`}><Money satang={l.qty * l.unitSatang} /></Row>) : <Row label={`ค่าอาหาร ${b.sets ? `${b.sets} ชุด` : `${b.diners} คน`}`}><Money satang={b.foodSatang} /></Row>}
       <Row label="ค่าส่ง"><Money satang={b.deliverySatang} /></Row>
-      <Row label="เฉลี่ยต่อคน (ไม่รวมมัดจำ)"><Money satang={b.perPersonSatang} /></Row>
+      {b.perPersonSatang !== null && <Row label="เฉลี่ยต่อคน (ไม่รวมมัดจำ)"><Money satang={b.perPersonSatang} /></Row>}
       <Row label={stove ? 'มัดจำเตา · ได้คืนหลังตรวจรับ' : 'ใช้เตาของตัวเอง'}><Money satang={b.depositSatang} /></Row>
       <div className="mt-2 flex items-end justify-between border-t border-dashed border-line pt-3 font-semibold"><dt>ยอดชำระ</dt><dd className="text-total" aria-live="polite"><Money satang={b.totalSatang} /></dd></div>
     </dl>

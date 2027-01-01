@@ -47,7 +47,7 @@ async function buildSnapshot(tx: Tx, input: QuoteInput, now: Date): Promise<Snap
   const lines: PriceLine[] = input.items.map(i => {
     const m = menus.find(x => x.id === i.menuId)
     if (!m) throw new AppError('INVALID', 'มีเมนูที่ร้านปิดขายแล้ว กรุณาเลือกใหม่')
-    return { menuId: m.id, menuVersion: m.version, name: m.name, kind: m.kind, qty: i.qty, unitSatang: m.price_satang }
+    return { menuId: m.id, menuVersion: m.version, name: m.name, kind: m.kind, ...(m.price_per === 'set' ? { per: 'set' as const } : {}), qty: i.qty, unitSatang: m.price_satang }
   }).sort((x, y) => x.menuId.localeCompare(y.menuId))
   const breakdown = priceOrder({ lines, fulfillment: input.fulfillment, deliveryFeeSatang: b.delivery_fee_satang, stove: input.stove, depositSatang: b.deposit_satang })
   return {
@@ -129,10 +129,10 @@ export async function createOrder(tx: Tx, actor: Actor, body: z.infer<typeof ord
   const b = fresh.breakdown
   const holdUntil = addMinutes(now, HOLD_MINUTES)
   const order = await tx.one<{ id: string; code: string }>(
-    `insert into orders (code, customer_id, merchant_id, branch_id, slot_id, quote_id, idempotency_key, diners, fulfillment, food_satang, delivery_satang, deposit_satang, total_satang,
+    `insert into orders (code, customer_id, merchant_id, branch_id, slot_id, quote_id, idempotency_key, diners, sets, fulfillment, food_satang, delivery_satang, deposit_satang, total_satang,
        channel, fee_bp, affiliate_share_bp, agency_share_bp, snapshot, hold_until, slot_at, created_at)
-     values ('TT' || nextval('order_code_seq'), $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18,$19,$20) returning id, code`,
-    [actor.id, branch.merchant_id, branch.id, quote.slot_id, quote.id, key, b.diners, input.fulfillment, b.foodSatang, b.deliverySatang, b.depositSatang, b.totalSatang, channel, feeBp, affiliateBp, agencyBp, JSON.stringify(fresh), holdUntil, new Date(fresh.slotAt), now])
+     values ('TT' || nextval('order_code_seq'), $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,$19,$20,$21) returning id, code`,
+    [actor.id, branch.merchant_id, branch.id, quote.slot_id, quote.id, key, b.diners, b.sets ?? null, input.fulfillment, b.foodSatang, b.deliverySatang, b.depositSatang, b.totalSatang, channel, feeBp, affiliateBp, agencyBp, JSON.stringify(fresh), holdUntil, new Date(fresh.slotAt), now])
   await tx.q('insert into order_contacts (order_id, recipient_name, phone, address, note, lat, lng) values ($1,$2,$3,$4,$5,$6,$7)', [order.id, body.contact.name, body.contact.phone, input.fulfillment === 'delivery' ? body.contact.address || null : null, body.contact.note || null, pin?.lat ?? null, pin?.lng ?? null])
   for (const l of fresh.lines) await tx.q('insert into order_lines (order_id, menu_id, menu_version, name, qty, unit_satang, line_satang) values ($1,$2,$3,$4,$5,$6,$7)', [order.id, l.menuId, l.menuVersion, l.name, l.qty, l.unitSatang, l.qty * l.unitSatang])
   await tx.q(`insert into holds (order_id, branch_id, slot_id, equipment_id, during, status, expires_at) values ($1,$2,$3,$4,tstzrange($5,$6),'held',$7)`, [order.id, branch.id, quote.slot_id, equipmentId, window[0], window[1], holdUntil])
@@ -240,7 +240,7 @@ export async function lastContact(tx: Tx, customerId: string) {
 }
 /** The last meal this customer actually received or is waiting for. */
 export const lastMeal = (tx: Tx, customerId: string) => tx.maybe(
-  `select o.diners, o.fulfillment, o.snapshot->>'stove' = 'true' as stove, m.id as menu_id, a.slug as area,
+  `select o.diners, o.sets, o.fulfillment, o.snapshot->>'stove' = 'true' as stove, m.id as menu_id, a.slug as area,
      (select json_agg(json_build_object('id', x.id, 'qty', k.qty, 'price', x.price_satang)) from order_lines k join menus x on x.id = k.menu_id and x.kind = 'addon' and x.active where k.order_id = o.id) as extras from orders o join branches b on b.id = o.branch_id join areas a on a.id = b.area_id join order_lines l on l.order_id = o.id join menus m on m.id = l.menu_id and m.kind = 'set' and m.active
    where o.customer_id = $1 and o.status not in ('cancelled','awaiting_payment') order by o.created_at desc, l.unit_satang desc limit 1`, [customerId])
 

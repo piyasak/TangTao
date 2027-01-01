@@ -46,7 +46,7 @@ export function createTable(host: HTMLElement, calm: boolean): TableScene {
     meat: new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.6 }),
   }
   const G = {
-    raw: sliceGeometry('#d9604f', '#ffe3d6'), done: sliceGeometry('#a85a30', '#f0c08d'), plate: lathe([[0, 0], [0.3, 0], [0.42, 0.06], [0.44, 0.07], [0.41, 0.08], [0.3, 0.03], [0, 0.03]]), dish: lathe([[0, 0], [0.17, 0], [0.26, 0.06], [0.24, 0.07], [0.16, 0.025], [0, 0.025]], 32),
+    raw: sliceGeometry('#d9604f', '#ffe3d6'), pork: sliceGeometry('#ef7f78', '#ffe9df'), beef: sliceGeometry('#8f1a20', '#e59a86'), pale: sliceGeometry('#f3c3a2', '#fbe3cf'), done: sliceGeometry('#a85a30', '#f0c08d'), plate: lathe([[0, 0], [0.3, 0], [0.42, 0.06], [0.44, 0.07], [0.41, 0.08], [0.3, 0.03], [0, 0.03]]), dish: lathe([[0, 0], [0.17, 0], [0.26, 0.06], [0.24, 0.07], [0.16, 0.025], [0, 0.025]], 32),
     bowl: lathe([[0, 0], [0.13, 0], [0.24, 0.16], [0.27, 0.2], [0.25, 0.2], [0.12, 0.04], [0, 0.04]], 32), stick: new CylinderGeometry(0.012, 0.016, 0.72, 8), leaf: new IcosahedronGeometry(0.13, 1), ball: new SphereGeometry(0.1, 16, 12), stalk: new CylinderGeometry(0.03, 0.035, 0.14, 10),
     basket: lathe([[0, 0], [0.32, 0], [0.42, 0.18], [0.45, 0.2], [0.4, 0.2], [0.3, 0.04], [0, 0.04]], 24), shrimp: new TorusGeometry(0.075, 0.03, 10, 18, 4.2), noodle: new TorusKnotGeometry(0.08, 0.016, 90, 6, 5, 7), disc: new CircleGeometry(1, 40).rotateX(-Math.PI / 2), can: new CylinderGeometry(0.09, 0.09, 0.3, 20), neck: new CylinderGeometry(0.035, 0.08, 0.14, 16),
   }
@@ -58,8 +58,8 @@ export function createTable(host: HTMLElement, calm: boolean): TableScene {
   const top = new Group(); table.add(top)
   top.add(mesh(made(new CylinderGeometry(3.8, 3.8, 0.12, 72)), M.wood, 0, -0.06), mesh(made(new CylinderGeometry(3.72, 3.5, 0.2, 72)), M.edge, 0, -0.22))
 
-  const slices = (count: number, ring: (i: number) => [number, number, number, number]) => {
-    const o = new InstancedMesh(G.raw, M.meat, count), d = new Object3D()
+  const slices = (count: number, ring: (i: number) => [number, number, number, number], cut = G.raw) => {
+    const o = new InstancedMesh(cut, M.meat, count), d = new Object3D()
     for (let i = 0; i < count; i++) { const [x, y, z, r] = ring(i); d.position.set(x, y, z); d.rotation.set(0.12 * (noise(i) - 0.5), r, 0.25 * (noise(i + 9) - 0.5)); d.updateMatrix(); o.setMatrixAt(i, d.matrix) }
     o.castShadow = true; return o
   }
@@ -78,7 +78,7 @@ export function createTable(host: HTMLElement, calm: boolean): TableScene {
     if (section === 'drink') { g.add(mesh(G.can, M.drink, 0, 0.15), mesh(G.neck, M.drink, 0, 0.37), mesh(G.stalk, M.cap, 0, 0.46)); g.children[2]!.scale.set(1.3, 0.35, 1.3); return g }
     if (section === 'sauce') { const b = mesh(G.bowl, M.white), s = mesh(G.disc, M.sauce, 0, 0.14); b.scale.setScalar(0.85); s.scale.setScalar(0.17); g.add(b, s); return g }
     g.add(mesh(G.dish, M.white))
-    if (section === 'meat') g.add(slices(8, i => [Math.cos(i * 0.785) * 0.12, 0.06 + (i % 2) * 0.03, Math.sin(i * 0.785) * 0.12, -i * 0.785]))
+    if (section === 'pork' || section === 'beef' || section === 'meat') g.add(slices(9, i => [Math.cos(i * 0.785) * 0.12, 0.06 + (i % 2) * 0.03, Math.sin(i * 0.785) * 0.12, -i * 0.785], section === 'meat' ? G.pale : G[section]))
     else if (section === 'seafood') for (let i = 0; i < 5; i++) { const s = mesh(G.shrimp, M.shrimp, Math.cos(i * 1.257) * 0.12, 0.07, Math.sin(i * 1.257) * 0.12); s.rotation.set(Math.PI / 2, 0, i * 1.257); g.add(s) }
     else if (section === 'noodle') { const n = mesh(G.noodle, M.noodle, 0, 0.1); n.rotation.x = Math.PI / 2; n.scale.set(1.2, 1.2, 0.9); g.add(n) }
     else if (section === 'vegetable') g.add(greens(0.52))

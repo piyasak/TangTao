@@ -12,7 +12,7 @@ import { cn } from '@/lib/cn'
 import { smallerPhoto } from '@/lib/photo'
 
 export interface QueueOrder {
-  id: string; code: string; status: 'awaiting_store' | 'accepted' | 'preparing' | 'ready' | 'delivered'; version: number; diners: number; fulfillment: string; slotLabel: string; total_satang: number; food_satang: number; delivery_satang: number; deposit_satang: number
+  id: string; code: string; status: 'awaiting_store' | 'accepted' | 'preparing' | 'ready' | 'delivered'; version: number; diners: number | null; sets: number | null; fulfillment: string; slotLabel: string; total_satang: number; food_satang: number; delivery_satang: number; deposit_satang: number
   recipient_name: string; phone: string; address: string | null; note: string | null; stove: string | null; hold_status: string; return_status: string | null; dueLabel: string | null; due: boolean; acceptBy: string | null; acceptLeft: number; late: boolean; notes: string | null
   lat: number | null; lng: number | null; carrier: Carrier | null; tracking_url: string | null
   lines: { name: string; qty: number }[]; evidence: { id: string }[]
@@ -30,7 +30,7 @@ export function OrderCard({ o, shopAddress }: { o: QueueOrder; shopAddress: stri
   return (
     <li data-order={o.code} className={cn('rounded-xl border bg-white p-4', o.late || o.due ? 'border-chili' : 'border-line')}>
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">#{o.code}</h3>{o.status === 'delivered' ? <StatusBadge status={o.hold_status} labels={HOLD_STATUS_TH} /> : <StatusBadge status={o.status} labels={ORDER_STATUS_TH} />}</div>
-      {o.status !== 'delivered' && <p className="text-[1.1875rem] font-semibold">{o.slotLabel} · {o.diners} คน</p>}
+      {o.status !== 'delivered' && <p className="text-[1.1875rem] font-semibold">{o.slotLabel} · {o.sets ? `${o.sets} ชุด` : `${o.diners} คน`}</p>}
       {o.status === 'awaiting_store' && <p className={o.late || o.acceptLeft <= 3 ? 'font-semibold text-chili' : 'text-muted'}>{o.late ? `เลยเวลารับ ${o.acceptBy} แล้ว` : `เหลือเวลารับ ${o.acceptLeft} นาที`}</p>}
       {o.status !== 'delivered' && <ul className="my-2 space-y-0.5 border-y border-line py-2">{o.lines.map(l => <li key={l.name} className="flex justify-between gap-3 font-medium"><span>{l.name}</span><b className="tnum">× {l.qty}</b></li>)}</ul>}
       {o.status !== 'delivered' && o.note && <p className="mb-2 rounded-lg bg-yolk-soft px-3 py-2"><span className="sr-only">หมายเหตุจากลูกค้า: </span>{o.note}</p>}
